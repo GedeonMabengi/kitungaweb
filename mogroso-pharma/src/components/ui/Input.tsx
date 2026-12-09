@@ -1,11 +1,9 @@
 // src/components/ui/Input.tsx
 import * as React from 'react';
 import {
-    NativeSyntheticEvent,
     StyleProp,
     StyleSheet,
     TextInput,
-    TextInputFocusEventData,
     TextInputProps,
     TextStyle,
     View,
@@ -54,12 +52,12 @@ export const Input = React.forwardRef<TextInput, InputProps>(function Input(
 ) {
     const [isFocused, setIsFocused] = React.useState(false);
 
-    const handleFocus = (e: NativeSyntheticEvent<TextInputFocusEventData>) => {
+    const handleFocus: NonNullable<TextInputProps['onFocus']> = (e) => {
         setIsFocused(true);
         onFocus?.(e);
     };
 
-    const handleBlur = (e: NativeSyntheticEvent<TextInputFocusEventData>) => {
+    const handleBlur: NonNullable<TextInputProps['onBlur']> = (e) => {
         setIsFocused(false);
         onBlur?.(e);
     };

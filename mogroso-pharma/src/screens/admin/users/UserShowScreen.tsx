@@ -8,6 +8,7 @@ import {
     View,
 } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Activity, Pencil, ShoppingCart, Users } from 'lucide-react-native';
 
@@ -17,7 +18,6 @@ import { Card, CardContent } from '../../../components/ui/Card';
 import { Separator } from '../../../components/ui/Separator';
 import { useUserDetail } from '../../../hooks/useUsers';
 import { useOrganizationCurrency } from '../../../hooks/useOrganizationCurrency';
-import { ROLE_LABELS } from '../../../data/types/user';
 import type { RootStackParamList } from '../../../navigation/types';
 
 const P = {
@@ -34,6 +34,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 export default function UserShowScreen() {
     const { id } = useRoute<Route>().params;
     const navigation = useNavigation<Nav>();
+    const { t } = useTranslation();
     const { formatCurrency } = useOrganizationCurrency();
     const { user, stats, loading } = useUserDetail(id);
 
@@ -48,7 +49,7 @@ export default function UserShowScreen() {
     if (!user) {
         return (
             <View style={styles.center}>
-                <Text style={styles.muted}>Utilisateur introuvable.</Text>
+                <Text style={styles.muted}>{t('users.notFound')}</Text>
             </View>
         );
     }
@@ -58,11 +59,11 @@ export default function UserShowScreen() {
     return (
         <ScrollView contentContainerStyle={styles.content}>
             <View style={{ gap: 8 }}>
-                <Badge variant="secondary">Administration</Badge>
+                <Badge variant="secondary">{t('nav.groupAdmin')}</Badge>
                 <Text style={styles.h1}>{user.name}</Text>
                 <Text style={styles.muted}>{user.email}</Text>
                 <Badge variant={user.is_active ? 'default' : 'secondary'}>
-                    {user.is_active ? 'Actif' : 'Inactif'}
+                    {user.is_active ? t('users.active') : t('users.inactive')}
                 </Badge>
 
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
@@ -73,14 +74,14 @@ export default function UserShowScreen() {
                         leftIcon={<Pencil size={16} color="#FAFAFA" />}
                         style={{ flex: 1 }}
                     >
-                        Modifier
+                        {t('common.edit')}
                     </Button>
                     <Button
                         variant="outline"
                         onPress={() => navigation.goBack()}
                         style={{ flex: 1 }}
                     >
-                        Retour
+                        {t('common.back')}
                     </Button>
                 </View>
             </View>
@@ -88,15 +89,15 @@ export default function UserShowScreen() {
             {/* Stats */}
             <View style={styles.statsGrid}>
                 <StatCard
-                    label="Ventes"
+                    label={t('nav.sales')}
                     value={String(stats.total_sales)}
                 />
                 <StatCard
-                    label="CA"
+                    label={t('articles.revenue')}
                     value={formatCurrency(stats.total_sales_amount)}
                 />
                 <StatCard
-                    label="Mvts stock"
+                    label={t('users.stockMovementsShort')}
                     value={String(stats.stock_movements)}
                 />
             </View>
@@ -104,18 +105,18 @@ export default function UserShowScreen() {
             {/* Profil */}
             <Card>
                 <CardContent>
-                    <Text style={styles.sectionLabel}>Profil</Text>
-                    <Text style={styles.h2}>Informations du compte</Text>
+                    <Text style={styles.sectionLabel}>{t('userMenu.profile')}</Text>
+                    <Text style={styles.h2}>{t('users.accountInfo')}</Text>
 
                     <Separator style={{ marginVertical: 14 }} />
 
                     <View style={styles.dl}>
-                        <Field label="Nom" value={user.name} />
-                        <Field label="Email" value={user.email} />
-                        <Field label="Téléphone" value={user.phone ?? '-'} />
+                        <Field label={t('common.name')} value={user.name} />
+                        <Field label={t('common.email')} value={user.email} />
+                        <Field label={t('common.phone')} value={user.phone ?? '-'} />
                         <Field
-                            label="Statut"
-                            value={user.is_active ? 'Actif' : 'Inactif'}
+                            label={t('common.status')}
+                            value={user.is_active ? t('users.active') : t('users.inactive')}
                         />
                     </View>
                 </CardContent>
@@ -125,17 +126,17 @@ export default function UserShowScreen() {
             <View style={styles.cardsRow}>
                 <SmallCard
                     icon={<Users size={18} color={P.fg} />}
-                    label="Rôle"
-                    value={primaryRole ? ROLE_LABELS[primaryRole] ?? primaryRole : '-'}
+                    label={t('users.role')}
+                    value={primaryRole ? t(`enums.role.${primaryRole}`, { defaultValue: primaryRole }) : '-'}
                 />
                 <SmallCard
                     icon={<ShoppingCart size={18} color={P.fg} />}
-                    label="Ventes"
+                    label={t('nav.sales')}
                     value={String(stats.total_sales)}
                 />
                 <SmallCard
                     icon={<Activity size={18} color={P.fg} />}
-                    label="Mouvements"
+                    label={t('users.movements')}
                     value={String(stats.stock_movements)}
                 />
             </View>

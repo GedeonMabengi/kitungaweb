@@ -83,7 +83,6 @@ export function AppHeader({ options, route, back }: NativeStackHeaderProps) {
                         >
                             <Avatar
                                 name={user.name ?? ''}
-                                src={user.avatar}
                                 size={30}
                             />
                         </Pressable>

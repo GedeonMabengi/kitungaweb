@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -11,6 +12,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { useStockReport } from '../../hooks/useReports';
 import { useOrganizationCurrency } from '../../hooks/useOrganizationCurrency';
 import { defaultRange } from '../../data/types/reports';
+import { dateLocale } from '../../i18n';
 
 const P = {
     bg: '#FAFAFA',
@@ -26,6 +28,7 @@ const P = {
 const DEF = defaultRange();
 
 export default function ReportsStockScreen() {
+    const { t } = useTranslation();
     const { formatCurrency } = useOrganizationCurrency();
     const [start, setStart] = React.useState(DEF.start_date);
     const [end, setEnd] = React.useState(DEF.end_date);
@@ -37,6 +40,7 @@ export default function ReportsStockScreen() {
         expired,
         summary,
         recent,
+        alertDays,
         loading,
         setFilters,
     } = useStockReport({ start_date: DEF.start_date, end_date: DEF.end_date });
@@ -57,77 +61,77 @@ export default function ReportsStockScreen() {
         <SafeAreaView style={styles.safe} edges={['bottom']}>
             <ScrollView contentContainerStyle={styles.content}>
                 <View style={styles.header}>
-                    <Badge variant="secondary">Rapports stock</Badge>
-                    <Text style={styles.h1}>Suivi des stocks et alertes</Text>
+                    <Badge variant="secondary">{t('reports.stockBadge')}</Badge>
+                    <Text style={styles.h1}>{t('reports.stockTitle')}</Text>
                 </View>
 
                 <View style={{ gap: 8 }}>
-                    <Input value={start} onChangeText={setStart} placeholder="Du (YYYY-MM-DD)" autoCapitalize="none" />
-                    <Input value={end} onChangeText={setEnd} placeholder="Au (YYYY-MM-DD)" autoCapitalize="none" />
-                    <Button onPress={apply}>Actualiser</Button>
+                    <Input value={start} onChangeText={setStart} placeholder={t('common.fromDate')} autoCapitalize="none" />
+                    <Input value={end} onChangeText={setEnd} placeholder={t('common.toDate')} autoCapitalize="none" />
+                    <Button onPress={apply}>{t('common.refresh')}</Button>
                 </View>
 
                 <View style={styles.statsGrid}>
-                    <StatCard label="Valeur stock" value={formatCurrency(totals.stockValue)} />
-                    <StatCard label="Stock faible" value={String(totals.lowStockCount)} color={P.amber} />
+                    <StatCard label={t('reports.stockValue')} value={formatCurrency(totals.stockValue)} />
+                    <StatCard label={t('stock.low')} value={String(totals.lowStockCount)} color={P.amber} />
                 </View>
                 <View style={styles.statsGrid}>
-                    <StatCard label="Expire bientôt" value={String(totals.expiringSoonCount)} />
-                    <StatCard label="Déjà expirés" value={String(totals.expiredCount)} color={P.rose} />
+                    <StatCard label={t('reports.expiringSoon')} value={String(totals.expiringSoonCount)} />
+                    <StatCard label={t('reports.alreadyExpired')} value={String(totals.expiredCount)} color={P.rose} />
                 </View>
 
-                <Section title="Synthèse des mouvements" empty={summary.length === 0} emptyText="Aucun mouvement sur la période.">
+                <Section title={t('reports.movementsSummary')} empty={summary.length === 0} emptyText={t('reports.noMovementsInPeriod')}>
                     {summary.map((s) => (
                         <Row
                             key={s.movement_type}
-                            title={s.movement_type}
-                            subtitle={`${s.count} mouvement(s)`}
-                            value={String(s.total_quantity)}
+                            title={t(`enums.movementType.${s.movement_type}`, { defaultValue: s.movement_type })}
+                            subtitle={t('reports.movementsCount', { n: s.count })}
+                            value=""
                         />
                     ))}
                 </Section>
 
-                <Section title="Mouvements récents" empty={recent.length === 0} emptyText="Aucun mouvement récent.">
+                <Section title={t('reports.recentMovements')} empty={recent.length === 0} emptyText={t('reports.noRecentMovements')}>
                     {recent.map((m) => (
                         <Row
                             key={m.id}
-                            title={m.article_name ?? 'Article'}
-                            subtitle={`${m.user_name ?? 'Système'} · ${formatDate(m.created_at)}`}
-                            value={`${m.movement_type} ${m.quantity}`}
+                            title={m.article_name ?? t('articles.badgeOne')}
+                            subtitle={`${m.user_name ?? t('common.system')} · ${formatDate(m.created_at)}`}
+                            value={`${t(`enums.movementType.${m.movement_type}`, { defaultValue: m.movement_type })} ${m.quantity} ${t(`enums.stockUnit.${m.unit_code}`)}`}
                         />
                     ))}
                 </Section>
 
-                <Section title="Stock faible" empty={lowStock.length === 0} emptyText="Aucun article critique.">
+                <Section title={t('stock.low')} empty={lowStock.length === 0} emptyText={t('reports.noCriticalArticles')}>
                     {lowStock.map((a) => (
                         <Row
                             key={a.id}
                             title={a.name}
-                            subtitle={`Stock ${a.current_stock} / Seuil ${a.alert_threshold}`}
-                            value={String(a.current_stock)}
+                            subtitle={t('reports.stockVsThreshold', { stock: a.current_stock, threshold: a.alert_threshold })}
+                            value={`${a.current_stock} ${a.base_unit_code ? t(`enums.stockUnit.${a.base_unit_code}`) : ''}`}
                             valueColor={P.amber}
                         />
                     ))}
                 </Section>
 
-                <Section title="Expiration proche" empty={expiring.length === 0} emptyText="Aucune péremption proche.">
+                <Section title={t('reports.expiringWithin', { n: alertDays })} empty={expiring.length === 0} emptyText={t('reports.noExpiring')}>
                     {expiring.map((a) => (
                         <Row
-                            key={a.id}
-                            title={a.name}
-                            subtitle={`Expire le ${formatDate(a.expiration_date)}`}
-                            value={String(a.current_stock)}
+                            key={a.batch_id}
+                            title={a.batch_number ? `${a.name} · ${a.batch_number}` : a.name}
+                            subtitle={t('reports.expiresOn', { date: formatDate(a.expiration_date) })}
+                            value={`${a.quantity} ${a.base_unit_code ? t(`enums.stockUnit.${a.base_unit_code}`) : ''}`}
                         />
                     ))}
                 </Section>
 
-                <Section title="Articles expirés" empty={expired.length === 0} emptyText="Aucun article expiré.">
+                <Section title={t('reports.expiredTitle')} empty={expired.length === 0} emptyText={t('reports.noExpired')}>
                     {expired.map((a) => (
                         <Row
-                            key={a.id}
-                            title={a.name}
-                            subtitle={`Expiré le ${formatDate(a.expiration_date)}`}
-                            value={String(a.current_stock)}
+                            key={a.batch_id}
+                            title={a.batch_number ? `${a.name} · ${a.batch_number}` : a.name}
+                            subtitle={t('reports.expiredOn', { date: formatDate(a.expiration_date) })}
+                            value={`${a.quantity} ${a.base_unit_code ? t(`enums.stockUnit.${a.base_unit_code}`) : ''}`}
                             valueColor={P.rose}
                         />
                     ))}
@@ -181,7 +185,7 @@ function formatDate(v?: string | null): string {
     if (!v) return '-';
     const d = new Date(v.replace(' ', 'T'));
     if (isNaN(d.getTime())) return v;
-    return d.toLocaleDateString('fr-FR', {
+    return d.toLocaleDateString(dateLocale(), {
         day: '2-digit',
         month: 'short',
         year: 'numeric',

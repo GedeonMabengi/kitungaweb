@@ -8,12 +8,12 @@ import {
     View,
 } from 'react-native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardContent } from '../../components/ui/Card';
 import { useCashDetail } from '../../hooks/useCash';
 import { useOrganizationCurrency } from '../../hooks/useOrganizationCurrency';
-import { INPUT_SOURCE_LABELS } from '../../data/types/cash';
 import type { RootStackParamList } from '../../navigation/types';
 
 const P = {
@@ -30,6 +30,7 @@ type Route = RouteProp<RootStackParamList, 'Cash.Show'>;
 
 export default function CashShowScreen() {
     const { id } = useRoute<Route>().params;
+    const { t } = useTranslation();
     const { register, inputs, outputs, loading } = useCashDetail(id);
     const { formatCurrency } = useOrganizationCurrency();
 
@@ -44,7 +45,7 @@ export default function CashShowScreen() {
     if (!register) {
         return (
             <View style={styles.center}>
-                <Text style={styles.muted}>Caisse introuvable.</Text>
+                <Text style={styles.muted}>{t('cash.notFound')}</Text>
             </View>
         );
     }
@@ -52,23 +53,23 @@ export default function CashShowScreen() {
     return (
         <ScrollView contentContainerStyle={styles.content}>
             <View style={{ gap: 8 }}>
-                <Badge variant="secondary">Caisse</Badge>
-                <Text style={styles.h1}>Caisse du {register.date}</Text>
+                <Badge variant="secondary">{t('nav.cash')}</Badge>
+                <Text style={styles.h1}>{t('cash.registerOf', { date: register.date })}</Text>
                 <Text style={styles.muted}>
-                    {register.user_name ?? 'Utilisateur'}
+                    {register.user_name ?? t('common.user')}
                 </Text>
                 <Badge variant={register.status === 'OPEN' ? 'default' : 'secondary'}>
-                    {register.status === 'OPEN' ? 'Ouverte' : 'Clôturée'}
+                    {register.status === 'OPEN' ? t('cash.open') : t('cash.closed')}
                 </Badge>
             </View>
 
             {/* Stats */}
             <View style={styles.statsGrid}>
-                <StatCard label="Ouverture" value={formatCurrency(register.opening_balance)} />
-                <StatCard label="Entrées" value={formatCurrency(register.total_input)} />
-                <StatCard label="Sorties" value={formatCurrency(register.total_output)} />
+                <StatCard label={t('cash.opening')} value={formatCurrency(register.opening_balance)} />
+                <StatCard label={t('cash.inputs')} value={formatCurrency(register.total_input)} />
+                <StatCard label={t('cash.outputs')} value={formatCurrency(register.total_output)} />
                 <StatCard
-                    label="Attendu"
+                    label={t('cash.expected')}
                     value={formatCurrency(register.expected_balance)}
                 />
             </View>
@@ -77,9 +78,9 @@ export default function CashShowScreen() {
             {register.status === 'CLOSED' ? (
                 <Card>
                     <CardContent>
-                        <Text style={styles.h2}>Clôture</Text>
+                        <Text style={styles.h2}>{t('cash.closing')}</Text>
                         <View style={styles.dlRow}>
-                            <Text style={styles.dlLabel}>Solde réel</Text>
+                            <Text style={styles.dlLabel}>{t('cash.actualBalance')}</Text>
                             <Text style={styles.dlValue}>
                                 {register.actual_balance != null
                                     ? formatCurrency(register.actual_balance)
@@ -87,7 +88,7 @@ export default function CashShowScreen() {
                             </Text>
                         </View>
                         <View style={styles.dlRow}>
-                            <Text style={styles.dlLabel}>Écart</Text>
+                            <Text style={styles.dlLabel}>{t('cash.difference')}</Text>
                             <Text
                                 style={[
                                     styles.dlValue,
@@ -118,19 +119,19 @@ export default function CashShowScreen() {
             {/* Entrées */}
             <Card>
                 <CardContent>
-                    <Text style={styles.h2}>Entrées de caisse</Text>
+                    <Text style={styles.h2}>{t('cash.inputsTitle')}</Text>
                     <View style={{ gap: 8, marginTop: 12 }}>
                         {inputs.length === 0 ? (
-                            <EmptyBox text="Aucune entrée enregistrée." />
+                            <EmptyBox text={t('cash.noInputs')} />
                         ) : (
                             inputs.map((i) => (
                                 <View key={i.id} style={styles.row}>
                                     <View style={{ flex: 1, minWidth: 0 }}>
                                         <Text style={styles.rowTitle}>
-                                            {INPUT_SOURCE_LABELS[i.source] ?? i.source}
+                                            {t(`enums.cashSource.${i.source}`, { defaultValue: i.source })}
                                         </Text>
                                         <Text style={styles.rowMeta} numberOfLines={1}>
-                                            {i.reference || 'Sans référence'}
+                                            {i.reference || t('common.noReference')}
                                         </Text>
                                     </View>
                                     <Text style={[styles.rowValue, { color: P.emerald }]}>
@@ -146,17 +147,17 @@ export default function CashShowScreen() {
             {/* Sorties */}
             <Card>
                 <CardContent>
-                    <Text style={styles.h2}>Sorties de caisse</Text>
+                    <Text style={styles.h2}>{t('cash.outputsTitle')}</Text>
                     <View style={{ gap: 8, marginTop: 12 }}>
                         {outputs.length === 0 ? (
-                            <EmptyBox text="Aucune sortie enregistrée." />
+                            <EmptyBox text={t('cash.noOutputs')} />
                         ) : (
                             outputs.map((o) => (
                                 <View key={o.id} style={styles.row}>
                                     <View style={{ flex: 1, minWidth: 0 }}>
                                         <Text style={styles.rowTitle}>{o.reason}</Text>
                                         <Text style={styles.rowMeta} numberOfLines={1}>
-                                            {o.reference || 'Sans référence'}
+                                            {o.reference || t('common.noReference')}
                                         </Text>
                                     </View>
                                     <Text style={[styles.rowValue, { color: P.rose }]}>

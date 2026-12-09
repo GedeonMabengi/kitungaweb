@@ -1,20 +1,18 @@
 // src/data/repositories/sales.repo.ts
 import { getDb } from '../db/client';
-import type {
-    NewSaleInput,
-    SaleFilters,
-    SaleItemRow,
-    SaleRow,
-} from '../types/sale';
+import i18n from '../../i18n';
+import {
+    consumeFefo,
+    recordMovement,
+    restoreBatches,
+    stockOf,
+    unitOf,
+    type BatchAllocation,
+} from './batches';
+import type { NewSaleInput, SaleFilters, SaleItemRow, SaleRow } from '../types/sale';
 
 export const SalesRepo = {
-    // ---------------------------------------------------------
-    // LISTE
-    // ---------------------------------------------------------
-    async list(
-        orgId: number | null,
-        filters: SaleFilters = {},
-    ): Promise<{ data: SaleRow[]; total: number }> {
+    async list(orgId: number | null, filters: SaleFilters = {}): Promise<{ data: SaleRow[]; total: number }> {
         const db = await getDb();
 
         const where: string[] = ['s.deleted_at IS NULL'];
@@ -58,13 +56,7 @@ export const SalesRepo = {
         return { data: rows, total: totalRow?.total ?? 0 };
     },
 
-    // ---------------------------------------------------------
-    // DÉTAIL
-    // ---------------------------------------------------------
-    async find(saleId: number): Promise<{
-        sale: SaleRow | null;
-        items: SaleItemRow[];
-    }> {
+    async find(saleId: number): Promise<{ sale: SaleRow | null; items: SaleItemRow[] }> {
         const db = await getDb();
 
         const sale = await db.getFirstAsync<SaleRow>(
@@ -76,10 +68,7 @@ export const SalesRepo = {
         );
 
         const items = await db.getAllAsync<SaleItemRow>(
-            `SELECT si.*,
-                    a.name AS article_name,
-                    a.sku  AS article_sku,
-                    a.units_per_pack AS article_units_per_pack
+            `SELECT si.*, a.name AS article_name
              FROM sale_items si
              LEFT JOIN articles a ON a.id = si.article_id
              WHERE si.sale_id = ?
@@ -90,95 +79,54 @@ export const SalesRepo = {
         return { sale, items };
     },
 
-    // ---------------------------------------------------------
-    // CRÉATION (transactionnelle)
-    // ---------------------------------------------------------
-    async create(
-        input: NewSaleInput,
-    ): Promise<{ sale_id: number; reference: string }> {
+    /**
+     * Enregistre une vente. Les prix viennent de la base, pas de l'écran.
+     * Le stock est retiré des lots non périmés, premier expiré premier sorti.
+     */
+    async create(input: NewSaleInput): Promise<{ sale_id: number; reference: string; total: number }> {
+        if (input.items.length === 0) throw new Error(i18n.t('pos.emptyCart'));
         const db = await getDb();
 
         let saleId = 0;
         let reference = '';
+        let totalAmount = 0;
 
         await db.withTransactionAsync(async () => {
-            // ---- 1) Générer la référence unique
+            // 1) Prix et contenance de chaque ligne
+            const lines = [];
+            let subtotal = 0;
+            for (const item of input.items) {
+                if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+                    throw new Error(i18n.t('validation.quantityPositive'));
+                }
+                const article = await db.getFirstAsync<{ name: string }>(
+                    `SELECT name FROM articles WHERE id = ? AND deleted_at IS NULL AND is_active = 1`,
+                    [item.article_id],
+                );
+                if (!article) throw new Error(i18n.t('errors.articleNotFound', { id: item.article_id }));
+                const unit = await unitOf(db, item.article_id, item.unit_code);
+                const lineSubtotal = item.quantity * unit.price;
+                subtotal += lineSubtotal;
+                lines.push({ ...item, name: article.name, unit, subtotal: lineSubtotal });
+            }
+
+            if (input.discount < 0 || input.discount > subtotal) throw new Error(i18n.t('pos.invalidDiscount'));
+            totalAmount = subtotal - input.discount;
+            if (input.amount_paid < totalAmount) throw new Error(i18n.t('pos.insufficientPayment'));
+
+            // 2) Référence unique
+            await db.runAsync(`INSERT OR IGNORE INTO sequences (key, last_value) VALUES ('sale', 0)`);
             await db.runAsync(
-                `INSERT OR IGNORE INTO sequences (key, last_value) VALUES ('sale', 0)`,
-            );
-            await db.runAsync(
-                `UPDATE sequences SET last_value = last_value + 1, updated_at = datetime('now')
-                 WHERE key = 'sale'`,
+                `UPDATE sequences SET last_value = last_value + 1, updated_at = datetime('now') WHERE key = 'sale'`,
             );
             const seqRow = await db.getFirstAsync<{ last_value: number }>(
                 `SELECT last_value FROM sequences WHERE key = 'sale'`,
             );
-            const seq = seqRow?.last_value ?? 1;
-
             const now = new Date();
-            const y = now.getFullYear();
-            const mo = String(now.getMonth() + 1).padStart(2, '0');
-            const d = String(now.getDate()).padStart(2, '0');
-            reference = `FAC-${y}${mo}${d}-${String(seq).padStart(4, '0')}`;
+            const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+            reference = `FAC-${ymd}-${String(seqRow?.last_value ?? 1).padStart(4, '0')}`;
 
-            // ---- 2) Vérifier stocks + calculer subtotal
-            let subtotal = 0;
-            const lines: Array<{
-                article_id: number;
-                quantity: number;
-                quantity_type: 'PACK' | 'UNIT';
-                unit_price: number;
-                subtotal: number;
-                effective_qty: number;
-                stock_before: number;
-                stock_after: number;
-            }> = [];
-
-            for (const item of input.items) {
-                const art = await db.getFirstAsync<{
-                    current_stock: number;
-                    units_per_pack: number | null;
-                    name: string;
-                }>(
-                    `SELECT current_stock, units_per_pack, name
-                     FROM articles WHERE id = ? AND deleted_at IS NULL`,
-                    [item.article_id],
-                );
-                if (!art) {
-                    throw new Error(`Article #${item.article_id} introuvable.`);
-                }
-
-                const upp = art.units_per_pack ?? 1;
-                const effectiveQty =
-                    item.quantity_type === 'PACK'
-                        ? item.quantity * upp
-                        : item.quantity;
-
-                if (art.current_stock < effectiveQty) {
-                    throw new Error(
-                        `Stock insuffisant pour « ${art.name} » : ${art.current_stock} dispo, ${effectiveQty} demandé.`,
-                    );
-                }
-
-                const lineSubtotal = item.quantity * item.unit_price;
-                subtotal += lineSubtotal;
-
-                lines.push({
-                    article_id: item.article_id,
-                    quantity: item.quantity,
-                    quantity_type: item.quantity_type,
-                    unit_price: item.unit_price,
-                    subtotal: lineSubtotal,
-                    effective_qty: effectiveQty,
-                    stock_before: art.current_stock,
-                    stock_after: art.current_stock - effectiveQty,
-                });
-            }
-
-            const totalAmount = Math.max(0, subtotal - input.discount);
-            const changeAmount = Math.max(0, input.amount_paid - totalAmount);
-
-            // ---- 3) Insérer la vente
+            // 3) Vente
             const saleRes = await db.runAsync(
                 `INSERT INTO sales
                     (organization_id, user_id, cash_register_id, reference,
@@ -196,7 +144,7 @@ export const SalesRepo = {
                     totalAmount,
                     input.payment_method,
                     input.amount_paid,
-                    changeAmount,
+                    input.amount_paid - totalAmount,
                     input.customer_name,
                     input.customer_phone,
                     input.notes,
@@ -204,67 +152,59 @@ export const SalesRepo = {
             );
             saleId = saleRes.lastInsertRowId;
 
-            // ---- 4) Insérer les items + mouvements + màj stock
+            // 4) Lignes + sortie de stock par lot
             for (const line of lines) {
-                await db.runAsync(
+                const itemRes = await db.runAsync(
                     `INSERT INTO sale_items
-                        (organization_id, sale_id, article_id, quantity,
-                         quantity_type, unit_price, discount, subtotal)
-                     VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
+                        (organization_id, sale_id, article_id, unit_code, quantity,
+                         base_quantity, unit_price, subtotal)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
                     [
                         input.organization_id,
                         saleId,
                         line.article_id,
+                        line.unit_code,
                         line.quantity,
-                        line.quantity_type,
-                        line.unit_price,
+                        line.unit.base_quantity,
+                        line.unit.price,
                         line.subtotal,
                     ],
                 );
 
-                await db.runAsync(
-                    `INSERT INTO stock_movements
-                        (organization_id, article_id, user_id, movement_type,
-                         quantity, quantity_type, stock_before, stock_after,
-                         reason, reference)
-                     VALUES (?, ?, ?, 'SALE', ?, ?, ?, ?, 'Vente', ?)`,
-                    [
-                        input.organization_id,
-                        line.article_id,
-                        input.user_id,
-                        line.quantity,
-                        line.quantity_type,
-                        line.stock_before,
-                        line.stock_after,
+                const baseQuantity = line.quantity * line.unit.base_quantity;
+                const stockBefore = await stockOf(db, line.article_id);
+                const allocations = await consumeFefo(db, line.article_id, baseQuantity, {
+                    includeExpired: false,
+                    articleName: line.name,
+                });
+                await recordMovement(
+                    db,
+                    {
+                        organization_id: input.organization_id,
+                        article_id: line.article_id,
+                        user_id: input.user_id,
+                        sale_item_id: itemRes.lastInsertRowId,
+                        movement_type: 'SALE',
+                        unit_code: line.unit_code,
+                        quantity: line.quantity,
+                        base_quantity: -baseQuantity,
+                        stock_before: stockBefore,
+                        reason: i18n.t('enums.movementType.SALE'),
                         reference,
-                    ],
-                );
-
-                await db.runAsync(
-                    `UPDATE articles
-                     SET current_stock = ?, updated_at = datetime('now')
-                     WHERE id = ?`,
-                    [line.stock_after, line.article_id],
+                    },
+                    allocations,
+                    -1,
                 );
             }
 
-            // ---- 5) Cash input + maj caisse
-            if (input.cash_register_id) {
+            // 5) Seul l'argent liquide entre dans le tiroir-caisse
+            if (input.cash_register_id && input.payment_method === 'CASH') {
                 await db.runAsync(
                     `INSERT INTO cash_inputs
-                        (organization_id, cash_register_id, sale_id, user_id,
-                         amount, source, reference)
+                        (organization_id, cash_register_id, sale_id, user_id, amount, source, reference)
                      VALUES (?, ?, ?, ?, ?, 'SALE', ?)`,
-                    [
-                        input.organization_id,
-                        input.cash_register_id,
-                        saleId,
-                        input.user_id,
-                        totalAmount,
-                        reference,
-                    ],
+                    [input.organization_id, input.cash_register_id, saleId, input.user_id, totalAmount, reference],
                 );
-
                 await db.runAsync(
                     `UPDATE cash_registers
                      SET total_input = total_input + ?, updated_at = datetime('now')
@@ -274,13 +214,11 @@ export const SalesRepo = {
             }
         });
 
-        return { sale_id: saleId, reference };
+        return { sale_id: saleId, reference, total: totalAmount };
     },
 
-    // ---------------------------------------------------------
-    // ANNULATION
-    // ---------------------------------------------------------
-    async cancel(saleId: number): Promise<void> {
+    /** Annule une vente : remet le stock dans les lots d'origine et retire l'encaissement. */
+    async cancel(saleId: number, userId: number): Promise<void> {
         const db = await getDb();
 
         await db.withTransactionAsync(async () => {
@@ -288,96 +226,65 @@ export const SalesRepo = {
                 reference: string;
                 payment_status: string;
                 cash_register_id: number | null;
-                total_amount: number;
-                user_id: number;
                 organization_id: number | null;
             }>(
-                `SELECT reference, payment_status, cash_register_id,
-                        total_amount, user_id, organization_id
-                 FROM sales WHERE id = ?`,
+                `SELECT reference, payment_status, cash_register_id, organization_id FROM sales WHERE id = ?`,
                 [saleId],
             );
+            if (!sale) throw new Error(i18n.t('sales.notFound'));
+            if (sale.payment_status === 'CANCELLED') throw new Error(i18n.t('errors.saleAlreadyCancelled'));
 
-            if (!sale) throw new Error('Vente introuvable.');
-            if (sale.payment_status === 'CANCELLED') {
-                throw new Error('Cette vente est déjà annulée.');
-            }
-
-            const items = await db.getAllAsync<{
+            const movements = await db.getAllAsync<{
+                id: number;
                 article_id: number;
+                unit_code: string;
                 quantity: number;
-                quantity_type: 'PACK' | 'UNIT';
+                base_quantity: number;
             }>(
-                `SELECT article_id, quantity, quantity_type
-                 FROM sale_items WHERE sale_id = ?`,
+                `SELECT m.id, m.article_id, m.unit_code, m.quantity, m.base_quantity
+                 FROM stock_movements m
+                 JOIN sale_items si ON si.id = m.sale_item_id
+                 WHERE si.sale_id = ? AND m.movement_type = 'SALE'`,
                 [saleId],
             );
 
-            // Restaure le stock
-            for (const item of items) {
-                const art = await db.getFirstAsync<{
-                    current_stock: number;
-                    units_per_pack: number | null;
-                }>(
-                    `SELECT current_stock, units_per_pack FROM articles WHERE id = ?`,
-                    [item.article_id],
+            for (const m of movements) {
+                const rows = await db.getAllAsync<{ batch_id: number; quantity: number }>(
+                    `SELECT batch_id, quantity FROM stock_movement_batches WHERE movement_id = ?`,
+                    [m.id],
                 );
-                if (!art) continue;
-
-                const upp = art.units_per_pack ?? 1;
-                const effectiveQty =
-                    item.quantity_type === 'PACK'
-                        ? item.quantity * upp
-                        : item.quantity;
-
-                const stockBefore = art.current_stock;
-                const stockAfter = stockBefore + effectiveQty;
-
-                await db.runAsync(
-                    `INSERT INTO stock_movements
-                        (organization_id, article_id, user_id, movement_type,
-                         quantity, quantity_type, stock_before, stock_after,
-                         reason, reference)
-                     VALUES (?, ?, ?, 'RETURN', ?, ?, ?, ?, 'Annulation vente', ?)`,
-                    [
-                        sale.organization_id,
-                        item.article_id,
-                        sale.user_id,
-                        item.quantity,
-                        item.quantity_type,
-                        stockBefore,
-                        stockAfter,
-                        sale.reference,
-                    ],
-                );
-
-                await db.runAsync(
-                    `UPDATE articles
-                     SET current_stock = ?, updated_at = datetime('now')
-                     WHERE id = ?`,
-                    [stockAfter, item.article_id],
+                const allocations: BatchAllocation[] = rows.map((r) => ({ batch_id: r.batch_id, quantity: -r.quantity }));
+                const stockBefore = await stockOf(db, m.article_id);
+                await restoreBatches(db, allocations);
+                await recordMovement(
+                    db,
+                    {
+                        organization_id: sale.organization_id,
+                        article_id: m.article_id,
+                        user_id: userId,
+                        movement_type: 'RETURN',
+                        unit_code: m.unit_code,
+                        quantity: m.quantity,
+                        base_quantity: -m.base_quantity,
+                        stock_before: stockBefore,
+                        reason: i18n.t('errors.saleCancellationReason'),
+                        reference: sale.reference,
+                    },
+                    allocations,
+                    1,
                 );
             }
 
-            // Retire le cash_input associé
             if (sale.cash_register_id) {
-                const cashInput = await db.getFirstAsync<{
-                    id: number;
-                    amount: number;
-                }>(
+                const cashInput = await db.getFirstAsync<{ id: number; amount: number }>(
                     `SELECT id, amount FROM cash_inputs WHERE sale_id = ?`,
                     [saleId],
                 );
-
                 if (cashInput) {
-                    await db.runAsync(
-                        `DELETE FROM cash_inputs WHERE id = ?`,
-                        [cashInput.id],
-                    );
+                    await db.runAsync(`DELETE FROM cash_inputs WHERE id = ?`, [cashInput.id]);
                     await db.runAsync(
                         `UPDATE cash_registers
-                         SET total_input = MAX(0, total_input - ?),
-                             updated_at = datetime('now')
+                         SET total_input = MAX(0, total_input - ?), updated_at = datetime('now')
                          WHERE id = ?`,
                         [cashInput.amount, sale.cash_register_id],
                     );
@@ -385,9 +292,7 @@ export const SalesRepo = {
             }
 
             await db.runAsync(
-                `UPDATE sales
-                 SET payment_status = 'CANCELLED', updated_at = datetime('now')
-                 WHERE id = ?`,
+                `UPDATE sales SET payment_status = 'CANCELLED', updated_at = datetime('now') WHERE id = ?`,
                 [saleId],
             );
         });

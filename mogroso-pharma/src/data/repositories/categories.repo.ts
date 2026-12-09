@@ -1,4 +1,5 @@
 // src/data/repositories/categories.repo.ts
+import type { SQLiteDatabase } from 'expo-sqlite';
 import { getDb } from '../db/client';
 import type { Category } from '../types/category';
 
@@ -145,7 +146,7 @@ function slugify(s: string): string {
 }
 
 async function ensureUniqueSlug(
-    db: any,
+    db: SQLiteDatabase,
     name: string,
     organizationId: number | null,
 ): Promise<string> {

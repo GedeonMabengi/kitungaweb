@@ -1,5 +1,10 @@
 // src/data/repositories/dashboard.repo.ts
 import { getDb } from '../db/client';
+import { ReportsRepo } from './reports.repo';
+import type { StockUnitCode } from '../types/article';
+import type { ExpiringBatch } from '../types/reports';
+
+export type { ExpiringBatch };
 
 export type DashboardStats = {
     totalArticles: number;
@@ -21,17 +26,11 @@ export type RecentSale = {
 export type RecentMovement = {
     id: number;
     movement_type: string;
+    unit_code: StockUnitCode;
     quantity: number;
     created_at: string;
     article_name: string | null;
     user_name: string | null;
-};
-
-export type ExpiringArticle = {
-    id: number;
-    name: string;
-    expiration_date: string | null;
-    current_stock: number;
 };
 
 export type OpenRegister = {
@@ -57,9 +56,11 @@ export const DashboardRepo = {
 
         // Stock faible
         const lowStockRow = await db.getFirstAsync<{ count: number }>(
-            `SELECT COUNT(*) AS count FROM articles
-             WHERE deleted_at IS NULL AND is_active = 1
-               AND current_stock <= alert_threshold ${orgFilter}`,
+            `SELECT COUNT(*) AS count
+             FROM articles a JOIN article_stock s ON s.article_id = a.id
+             WHERE a.deleted_at IS NULL AND a.is_active = 1
+               AND a.alert_threshold IS NOT NULL
+               AND s.sellable_stock <= a.alert_threshold ${orgId ? 'AND a.organization_id = ?' : ''}`,
             orgParams,
         );
 
@@ -126,7 +127,7 @@ export const DashboardRepo = {
         const params = orgId ? [orgId, limit] : [limit];
 
         return db.getAllAsync<RecentMovement>(
-            `SELECT m.id, m.movement_type, m.quantity, m.created_at,
+            `SELECT m.id, m.movement_type, m.unit_code, m.quantity, m.created_at,
                     a.name AS article_name, u.name AS user_name
              FROM stock_movements m
              LEFT JOIN articles a ON a.id = m.article_id
@@ -138,28 +139,9 @@ export const DashboardRepo = {
         );
     },
 
-    async expiringArticles(
-        orgId: number | null,
-        daysAhead = 30,
-        limit = 5,
-    ): Promise<ExpiringArticle[]> {
-        const db = await getDb();
-        const orgFilter = orgId ? 'AND organization_id = ?' : '';
-        const params = orgId ? [orgId, daysAhead, limit] : [daysAhead, limit];
-
-        return db.getAllAsync<ExpiringArticle>(
-            `SELECT id, name, expiration_date, current_stock
-             FROM articles
-             WHERE deleted_at IS NULL
-               AND is_active = 1
-               AND expiration_date IS NOT NULL
-               AND date(expiration_date) <= date('now', '+' || ? || ' days')
-               AND date(expiration_date) >= date('now')
-               ${orgFilter}
-             ORDER BY expiration_date ASC
-             LIMIT ?`,
-            params,
-        );
+    /** Lots qui expirent dans le délai d'alerte réglé pour la pharmacie. */
+    async expiringBatches(orgId: number | null, days: number, limit = 5): Promise<ExpiringBatch[]> {
+        return ReportsRepo.expiringBatches(orgId, { days, expired: false, limit });
     },
 
     async openRegister(orgId: number | null): Promise<OpenRegister> {

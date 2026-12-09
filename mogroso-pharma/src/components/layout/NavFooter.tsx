@@ -1,5 +1,6 @@
 // src/components/layout/NavFooter.tsx
 import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     Linking,
     Pressable,
@@ -23,6 +24,8 @@ export type NavFooterProps = {
 };
 
 export function NavFooter({ items, navigation, style }: NavFooterProps) {
+    const { t } = useTranslation();
+
     return (
         <View style={[styles.wrap, style]}>
             {items.map((item) => {
@@ -46,7 +49,7 @@ export function NavFooter({ items, navigation, style }: NavFooterProps) {
                     >
                         {Icon ? <Icon size={18} color={P.fg} /> : null}
                         <Text style={styles.label} numberOfLines={1}>
-                            {item.title}
+                            {t(item.title)}
                         </Text>
                     </Pressable>
                 );

@@ -14,6 +14,7 @@ import {
     useNavigation,
 } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { Wallet } from 'lucide-react-native';
 
 import { Badge } from '../../components/ui/Badge';
@@ -38,6 +39,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export default function CashListScreen() {
     const navigation = useNavigation<Nav>();
+    const { t } = useTranslation();
     const { formatCurrency } = useOrganizationCurrency();
 
     const [status, setStatus] = React.useState<'' | 'OPEN' | 'CLOSED'>('');
@@ -47,14 +49,14 @@ export default function CashListScreen() {
     const { data, total, loading, refreshing, setFilters, refresh } = useCashList();
 
     React.useEffect(() => {
-        const t = setTimeout(() => {
+        const timer = setTimeout(() => {
             setFilters({
                 status,
                 start_date: startDate || undefined,
                 end_date: endDate || undefined,
             });
         }, 250);
-        return () => clearTimeout(t);
+        return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [status, startDate, endDate]);
 
@@ -82,22 +84,22 @@ export default function CashListScreen() {
                 ListHeaderComponent={
                     <View style={{ gap: 16 }}>
                         <View style={styles.header}>
-                            <Badge variant="secondary">Caisse</Badge>
-                            <Text style={styles.h1}>Historique des caisses</Text>
+                            <Badge variant="secondary">{t('nav.cash')}</Badge>
+                            <Text style={styles.h1}>{t('cash.historyTitle')}</Text>
                             <Text style={styles.subtitle}>
-                                Consulte les caisses passées et leurs soldes.
+                                {t('cash.historySubtitle')}
                             </Text>
                         </View>
 
                         <Select
                             value={status}
                             onValueChange={(v) => setStatus(v as '' | 'OPEN' | 'CLOSED')}
-                            placeholder="Tous les statuts"
-                            title="Statut"
+                            placeholder={t('common.allStatuses')}
+                            title={t('common.status')}
                             options={[
-                                { label: 'Tous', value: '' },
-                                { label: 'Ouvertes', value: 'OPEN' },
-                                { label: 'Clôturées', value: 'CLOSED' },
+                                { label: t('common.all'), value: '' },
+                                { label: t('cash.openPlural'), value: 'OPEN' },
+                                { label: t('cash.closedPlural'), value: 'CLOSED' },
                             ]}
                         />
 
@@ -106,7 +108,7 @@ export default function CashListScreen() {
                                 <Input
                                     value={startDate}
                                     onChangeText={setStartDate}
-                                    placeholder="Du (YYYY-MM-DD)"
+                                    placeholder={t('common.fromDate')}
                                     autoCapitalize="none"
                                 />
                             </View>
@@ -114,7 +116,7 @@ export default function CashListScreen() {
                                 <Input
                                     value={endDate}
                                     onChangeText={setEndDate}
-                                    placeholder="Au (YYYY-MM-DD)"
+                                    placeholder={t('common.toDate')}
                                     autoCapitalize="none"
                                 />
                             </View>
@@ -126,7 +128,7 @@ export default function CashListScreen() {
                                 onPress={handleReset}
                                 style={{ flex: 1 }}
                             >
-                                Réinitialiser
+                                {t('common.reset')}
                             </Button>
                             <Button
                                 onPress={() =>
@@ -136,12 +138,12 @@ export default function CashListScreen() {
                                 }
                                 style={{ flex: 1 }}
                             >
-                                Tableau de caisse
+                                {t('cash.dashboardButton')}
                             </Button>
                         </View>
 
                         <Text style={styles.counter}>
-                            {total} caisse{total > 1 ? 's' : ''}
+                            {t(total > 1 ? 'cash.countMany' : 'cash.countOne', { n: total })}
                         </Text>
                     </View>
                 }
@@ -165,7 +167,7 @@ export default function CashListScreen() {
                         <View style={styles.empty}>
                             <Wallet size={32} color={P.muted} />
                             <Text style={styles.emptyText}>
-                                Aucune caisse ne correspond aux filtres.
+                                {t('cash.empty')}
                             </Text>
                         </View>
                     )
@@ -184,6 +186,7 @@ function RegisterCard({
     formatCurrency: (n: number) => string;
     onPress: () => void;
 }) {
+    const { t } = useTranslation();
     return (
         <Pressable
             onPress={onPress}
@@ -191,21 +194,21 @@ function RegisterCard({
         >
             <View style={styles.cardTop}>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.cardTitle}>Caisse du {register.date}</Text>
+                    <Text style={styles.cardTitle}>{t('cash.registerOf', { date: register.date })}</Text>
                     <Text style={styles.cardSubtitle}>
-                        {register.user_name ?? 'Utilisateur'}
+                        {register.user_name ?? t('common.user')}
                     </Text>
                 </View>
                 <Badge variant={register.status === 'OPEN' ? 'default' : 'secondary'}>
-                    {register.status === 'OPEN' ? 'Ouverte' : 'Clôturée'}
+                    {register.status === 'OPEN' ? t('cash.open') : t('cash.closed')}
                 </Badge>
             </View>
 
             <View style={styles.cells}>
-                <Cell label="Ouverture" value={formatCurrency(register.opening_balance)} />
-                <Cell label="Attendu" value={formatCurrency(register.expected_balance)} />
+                <Cell label={t('cash.opening')} value={formatCurrency(register.opening_balance)} />
+                <Cell label={t('cash.expected')} value={formatCurrency(register.expected_balance)} />
                 <Cell
-                    label="Réel"
+                    label={t('cash.actual')}
                     value={
                         register.actual_balance != null
                             ? formatCurrency(register.actual_balance)

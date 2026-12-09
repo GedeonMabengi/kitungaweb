@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { BarChart3, Boxes, WalletCards } from 'lucide-react-native';
 
@@ -28,6 +29,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 type ReportDef = {
     key: 'sales' | 'cash' | 'stock';
+    /** Clés de traduction */
     title: string;
     description: string;
     route: keyof RootStackParamList;
@@ -38,27 +40,24 @@ type ReportDef = {
 const REPORTS: ReportDef[] = [
     {
         key: 'sales',
-        title: 'Rapport des ventes',
-        description:
-            'Chiffre d’affaires, ventes par jour, top articles et performance vendeurs.',
+        title: 'nav.reportSales',
+        description: 'reports.salesDescription',
         route: 'Reports.Sales',
         permission: ['sales.reports', 'reports.view'],
         icon: BarChart3,
     },
     {
         key: 'cash',
-        title: 'Rapport de caisse',
-        description:
-            'Ouvertures, entrées, sorties et écarts de clôture sur la période.',
+        title: 'nav.reportCash',
+        description: 'reports.cashDescription',
         route: 'Reports.Cash',
         permission: ['cash.reports', 'reports.view'],
         icon: WalletCards,
     },
     {
         key: 'stock',
-        title: 'Rapport de stock',
-        description:
-            'Valeur du stock, alertes de seuil, péremptions et mouvements.',
+        title: 'nav.reportStock',
+        description: 'reports.stockDescription',
         route: 'Reports.Stock',
         permission: ['stock.reports', 'reports.view'],
         icon: Boxes,
@@ -67,6 +66,7 @@ const REPORTS: ReportDef[] = [
 
 export default function ReportsIndexScreen() {
     const navigation = useNavigation<Nav>();
+    const { t } = useTranslation();
     const { hasPermission } = useAuthorization();
 
     const available = REPORTS.filter((r) => hasPermission(r.permission));
@@ -75,15 +75,15 @@ export default function ReportsIndexScreen() {
         <SafeAreaView style={styles.safe} edges={['bottom']}>
             <ScrollView contentContainerStyle={styles.content}>
                 <View style={styles.header}>
-                    <Badge variant="secondary">Rapports</Badge>
-                    <Text style={styles.h1}>Centre de pilotage</Text>
+                    <Badge variant="secondary">{t('nav.reports')}</Badge>
+                    <Text style={styles.h1}>{t('reports.title')}</Text>
                     <Text style={styles.subtitle}>
-                        Accède uniquement aux rapports autorisés pour ton rôle.
+                        {t('reports.subtitle')}
                     </Text>
                 </View>
 
                 <View style={styles.counterBox}>
-                    <Text style={styles.counterLabel}>Accès actifs</Text>
+                    <Text style={styles.counterLabel}>{t('reports.activeAccess')}</Text>
                     <Text style={styles.counterValue}>{available.length}</Text>
                 </View>
 
@@ -100,9 +100,9 @@ export default function ReportsIndexScreen() {
                                 ]}
                             >
                                 <View style={{ flex: 1, minWidth: 0 }}>
-                                    <Text style={styles.cardTitle}>{r.title}</Text>
-                                    <Text style={styles.cardDesc}>{r.description}</Text>
-                                    <Text style={styles.cardCta}>Ouvrir le rapport →</Text>
+                                    <Text style={styles.cardTitle}>{t(r.title)}</Text>
+                                    <Text style={styles.cardDesc}>{t(r.description)}</Text>
+                                    <Text style={styles.cardCta}>{t('reports.open')} →</Text>
                                 </View>
                                 <View style={styles.iconBox}>
                                     <Icon size={20} color={P.fg} />

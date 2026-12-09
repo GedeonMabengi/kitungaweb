@@ -8,6 +8,7 @@ import {
     View,
 } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Pencil } from 'lucide-react-native';
 
@@ -36,6 +37,7 @@ export default function CategoryShowScreen() {
     const { id } = useRoute<Route>().params;
     const navigation = useNavigation<Nav>();
 
+    const { t } = useTranslation();
     const [category, setCategory] = React.useState<CategoryWithCount | null>(null);
     const [loading, setLoading] = React.useState(true);
 
@@ -58,7 +60,7 @@ export default function CategoryShowScreen() {
     if (!category) {
         return (
             <View style={styles.center}>
-                <Text style={styles.muted}>Catégorie introuvable.</Text>
+                <Text style={styles.muted}>{t('categories.notFound')}</Text>
             </View>
         );
     }
@@ -66,10 +68,10 @@ export default function CategoryShowScreen() {
     return (
         <ScrollView contentContainerStyle={styles.content}>
             <View style={{ gap: 10 }}>
-                <Badge variant="secondary">Catégorie</Badge>
+                <Badge variant="secondary">{t('common.category')}</Badge>
                 <Text style={styles.h1}>{category.name}</Text>
                 <Badge variant={category.is_active ? 'default' : 'secondary'}>
-                    {category.is_active ? 'Active' : 'Inactive'}
+                    {category.is_active ? t('categories.active') : t('categories.inactive')}
                 </Badge>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
                     <Button
@@ -79,37 +81,37 @@ export default function CategoryShowScreen() {
                         leftIcon={<Pencil size={16} color="#FAFAFA" />}
                         style={{ flex: 1 }}
                     >
-                        Modifier
+                        {t('common.edit')}
                     </Button>
                     <Button
                         variant="outline"
                         onPress={() => navigation.goBack()}
                         style={{ flex: 1 }}
                     >
-                        Retour
+                        {t('common.back')}
                     </Button>
                 </View>
             </View>
 
             <Card>
                 <CardContent>
-                    <Text style={styles.sectionLabel}>Informations</Text>
-                    <Text style={styles.h2}>Détail de la catégorie</Text>
+                    <Text style={styles.sectionLabel}>{t('common.information')}</Text>
+                    <Text style={styles.h2}>{t('categories.detail')}</Text>
 
                     <Separator style={{ marginVertical: 14 }} />
 
                     <View style={styles.field}>
-                        <Text style={styles.fieldLabel}>Articles associés</Text>
+                        <Text style={styles.fieldLabel}>{t('categories.linkedArticles')}</Text>
                         <Text style={styles.fieldValue}>
                             {category.articles_count}
                         </Text>
                     </View>
 
                     <View style={[styles.field, { marginTop: 14 }]}>
-                        <Text style={styles.fieldLabel}>Description</Text>
+                        <Text style={styles.fieldLabel}>{t('common.description')}</Text>
                         <View style={styles.descBox}>
                             <Text style={styles.muted}>
-                                {category.description || 'Aucune description.'}
+                                {category.description || t('categories.noDescription')}
                             </Text>
                         </View>
                     </View>

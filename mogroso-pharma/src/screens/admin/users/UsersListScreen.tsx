@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
     Eye,
@@ -37,7 +38,6 @@ import { UsersRepo } from '../../../data/repositories/users.repo';
 import { useAuthorization } from '../../../lib/authorization';
 import {
     AVAILABLE_ROLES,
-    ROLE_LABELS,
     type UserWithRoles,
 } from '../../../data/types/user';
 import type { RootStackParamList } from '../../../navigation/types';
@@ -55,6 +55,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export default function UsersListScreen() {
     const navigation = useNavigation<Nav>();
+    const { t } = useTranslation();
     const { hasPermission } = useAuthorization();
     const canCreate = hasPermission('users.create') || hasPermission('users.manage');
     const canManage = hasPermission('users.edit') || hasPermission('users.manage');
@@ -67,10 +68,10 @@ export default function UsersListScreen() {
     const { data, loading, refreshing, setFilters, refresh } = useUsers();
 
     React.useEffect(() => {
-        const t = setTimeout(() => {
+        const timer = setTimeout(() => {
             setFilters({ search, role: role || undefined, active });
         }, 250);
-        return () => clearTimeout(t);
+        return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search, role, active]);
 
@@ -82,20 +83,20 @@ export default function UsersListScreen() {
 
     const handleToggleActive = (u: UserWithRoles) => {
         Alert.alert(
-            u.is_active ? 'Désactiver' : 'Activer',
-            `Confirmer pour ${u.name} ?`,
+            u.is_active ? t('users.deactivate') : t('users.activate'),
+            t('users.confirmFor', { name: u.name }),
             [
-                { text: 'Annuler', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
                 {
-                    text: 'Confirmer',
+                    text: t('common.confirm'),
                     onPress: async () => {
                         try {
                             await UsersRepo.toggleActive(u.id);
                             refresh();
                         } catch (e) {
                             Alert.alert(
-                                'Erreur',
-                                e instanceof Error ? e.message : 'Erreur',
+                                t('common.error'),
+                                e instanceof Error ? e.message : t('common.error'),
                             );
                         }
                     },
@@ -106,12 +107,12 @@ export default function UsersListScreen() {
 
     const handleDelete = (u: UserWithRoles) => {
         Alert.alert(
-            'Supprimer',
-            `Supprimer définitivement ${u.name} ?`,
+            t('common.delete'),
+            t('users.deleteConfirm', { name: u.name }),
             [
-                { text: 'Annuler', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
                 {
-                    text: 'Supprimer',
+                    text: t('common.delete'),
                     style: 'destructive',
                     onPress: async () => {
                         try {
@@ -119,8 +120,8 @@ export default function UsersListScreen() {
                             refresh();
                         } catch (e) {
                             Alert.alert(
-                                'Erreur',
-                                e instanceof Error ? e.message : 'Erreur',
+                                t('common.error'),
+                                e instanceof Error ? e.message : t('common.error'),
                             );
                         }
                     },
@@ -141,15 +142,15 @@ export default function UsersListScreen() {
                 ListHeaderComponent={
                     <View style={{ gap: 14 }}>
                         <View style={styles.header}>
-                            <Badge variant="secondary">Administration</Badge>
-                            <Text style={styles.h1}>Utilisateurs</Text>
+                            <Badge variant="secondary">{t('nav.groupAdmin')}</Badge>
+                            <Text style={styles.h1}>{t('nav.users')}</Text>
                             <Text style={styles.subtitle}>
-                                Comptes, rôles et état d’activation.
+                                {t('users.subtitle')}
                             </Text>
                         </View>
 
                         <Input
-                            placeholder="Nom ou email…"
+                            placeholder={t('users.searchPlaceholder')}
                             value={search}
                             onChangeText={setSearch}
                             autoCapitalize="none"
@@ -158,13 +159,13 @@ export default function UsersListScreen() {
                         <Select
                             value={role}
                             onValueChange={setRole}
-                            placeholder="Tous les rôles"
-                            title="Rôle"
+                            placeholder={t('users.allRoles')}
+                            title={t('users.role')}
                             options={[
-                                { label: 'Tous les rôles', value: '' },
+                                { label: t('users.allRoles'), value: '' },
                                 ...AVAILABLE_ROLES.map((r) => ({
-                                    label: r.label,
-                                    value: r.name,
+                                    label: t(`enums.role.${r}`),
+                                    value: r,
                                 })),
                             ]}
                         />
@@ -172,12 +173,12 @@ export default function UsersListScreen() {
                         <Select
                             value={active}
                             onValueChange={(v) => setActive(v as '' | '1' | '0')}
-                            placeholder="Tous les états"
-                            title="État"
+                            placeholder={t('users.allStates')}
+                            title={t('users.state')}
                             options={[
-                                { label: 'Tous les états', value: '' },
-                                { label: 'Actifs', value: '1' },
-                                { label: 'Inactifs', value: '0' },
+                                { label: t('users.allStates'), value: '' },
+                                { label: t('users.activePlural'), value: '1' },
+                                { label: t('users.inactivePlural'), value: '0' },
                             ]}
                         />
 
@@ -188,12 +189,12 @@ export default function UsersListScreen() {
                                 }
                                 leftIcon={<UserPlus size={16} color="#FAFAFA" />}
                             >
-                                Nouvel utilisateur
+                                {t('nav.userCreate')}
                             </Button>
                         ) : null}
 
                         <Text style={styles.counter}>
-                            {data.length} utilisateur{data.length > 1 ? 's' : ''}
+                            {t(data.length > 1 ? 'users.countMany' : 'users.countOne', { n: data.length })}
                         </Text>
                     </View>
                 }
@@ -224,18 +225,18 @@ export default function UsersListScreen() {
                                 </Text>
                                 <View style={styles.rolesRow}>
                                     {item.role_names.length === 0 ? (
-                                        <Badge variant="outline">Sans rôle</Badge>
+                                        <Badge variant="outline">{t('users.noRole')}</Badge>
                                     ) : (
                                         item.role_names.map((r) => (
                                             <Badge key={r} variant="outline">
-                                                {ROLE_LABELS[r] ?? r}
+                                                {t(`enums.role.${r}`, { defaultValue: r })}
                                             </Badge>
                                         ))
                                     )}
                                 </View>
                             </View>
                             <Badge variant={item.is_active ? 'default' : 'secondary'}>
-                                {item.is_active ? 'Actif' : 'Inactif'}
+                                {item.is_active ? t('users.active') : t('users.inactive')}
                             </Badge>
                         </View>
                     </Pressable>
@@ -250,7 +251,7 @@ export default function UsersListScreen() {
                     ) : (
                         <View style={styles.empty}>
                             <Text style={styles.muted}>
-                                Aucun utilisateur ne correspond aux filtres.
+                                {t('users.empty')}
                             </Text>
                         </View>
                     )
@@ -276,7 +277,7 @@ export default function UsersListScreen() {
                                 navigation.navigate('Admin.Users.Show', { id: u.id });
                         }}
                     >
-                        Voir le détail
+                        {t('common.viewDetail')}
                     </Button>
                     {canManage ? (
                         <>
@@ -292,7 +293,7 @@ export default function UsersListScreen() {
                                         });
                                 }}
                             >
-                                Modifier
+                                {t('common.edit')}
                             </Button>
                             <Button
                                 variant="outline"
@@ -303,7 +304,7 @@ export default function UsersListScreen() {
                                     if (u) handleToggleActive(u);
                                 }}
                             >
-                                {actionUser?.is_active ? 'Désactiver' : 'Activer'}
+                                {actionUser?.is_active ? t('users.deactivate') : t('users.activate')}
                             </Button>
                             <Button
                                 variant="destructive"
@@ -314,7 +315,7 @@ export default function UsersListScreen() {
                                     if (u) handleDelete(u);
                                 }}
                             >
-                                Supprimer
+                                {t('common.delete')}
                             </Button>
                         </>
                     ) : null}

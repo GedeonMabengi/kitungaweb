@@ -1,5 +1,6 @@
 import * as Print from 'expo-print';
 import type { SaleItemRow, SaleRow } from '../data/types/sale';
+import i18n, { dateLocale } from '../i18n';
 
 function escapeHtml(value: string): string {
     return value
@@ -11,7 +12,7 @@ function escapeHtml(value: string): string {
 }
 
 function formatDate(value: string): string {
-    return new Date(value).toLocaleString('fr-FR');
+    return new Date(value).toLocaleString(dateLocale());
 }
 
 export function buildReceiptHtml(
@@ -20,13 +21,14 @@ export function buildReceiptHtml(
     organizationName: string,
     formatCurrency: (amount: number) => string,
 ): string {
+    const t = i18n.t.bind(i18n);
     const rows = items
         .map(
             (item) => `
                 <tr>
                     <td>
-                        <strong>${escapeHtml(item.article_name ?? 'Article')}</strong><br />
-                        <small>${item.quantity} ${escapeHtml(item.quantity_type)} × ${escapeHtml(formatCurrency(item.unit_price))}</small>
+                        <strong>${escapeHtml(item.article_name ?? t('articles.badgeOne'))}</strong><br />
+                        <small>${item.quantity} ${escapeHtml(t(`enums.stockUnit.${item.unit_code}`))} × ${escapeHtml(formatCurrency(item.unit_price))}</small>
                     </td>
                     <td class="amount">${escapeHtml(formatCurrency(item.subtotal))}</td>
                 </tr>`,
@@ -34,7 +36,7 @@ export function buildReceiptHtml(
         .join('');
 
     return `<!DOCTYPE html>
-        <html lang="fr">
+        <html lang="${i18n.language}">
             <head>
                 <meta charset="UTF-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -54,22 +56,22 @@ export function buildReceiptHtml(
             </head>
             <body>
                 <h1>${escapeHtml(organizationName)}</h1>
-                <div class="meta">Réf : ${escapeHtml(sale.reference)}</div>
+                <div class="meta">${escapeHtml(t('receipt.reference'))} : ${escapeHtml(sale.reference)}</div>
                 <div class="meta">${escapeHtml(formatDate(sale.created_at))}</div>
-                ${sale.user_name ? `<div class="meta">Vendeur : ${escapeHtml(sale.user_name)}</div>` : ''}
-                ${sale.customer_name ? `<div class="meta">Client : ${escapeHtml(sale.customer_name)}</div>` : ''}
+                ${sale.user_name ? `<div class="meta">${escapeHtml(t('sales.seller'))} : ${escapeHtml(sale.user_name)}</div>` : ''}
+                ${sale.customer_name ? `<div class="meta">${escapeHtml(t('sales.customer'))} : ${escapeHtml(sale.customer_name)}</div>` : ''}
                 <div class="separator"></div>
                 <table>${rows}</table>
                 <div class="separator"></div>
                 <table>
-                    <tr><td>Sous-total</td><td class="amount">${escapeHtml(formatCurrency(sale.subtotal))}</td></tr>
-                    ${sale.discount > 0 ? `<tr><td>Remise</td><td class="amount">-${escapeHtml(formatCurrency(sale.discount))}</td></tr>` : ''}
-                    ${sale.tax > 0 ? `<tr><td>Taxe</td><td class="amount">${escapeHtml(formatCurrency(sale.tax))}</td></tr>` : ''}
-                    <tr class="total"><td>TOTAL</td><td class="amount">${escapeHtml(formatCurrency(sale.total_amount))}</td></tr>
-                    <tr><td>Payé</td><td class="amount">${escapeHtml(formatCurrency(sale.amount_paid))}</td></tr>
-                    <tr><td>Rendu</td><td class="amount">${escapeHtml(formatCurrency(sale.change_amount))}</td></tr>
+                    <tr><td>${escapeHtml(t('sales.subtotal'))}</td><td class="amount">${escapeHtml(formatCurrency(sale.subtotal))}</td></tr>
+                    ${sale.discount > 0 ? `<tr><td>${escapeHtml(t('sales.discount'))}</td><td class="amount">-${escapeHtml(formatCurrency(sale.discount))}</td></tr>` : ''}
+                    ${sale.tax > 0 ? `<tr><td>${escapeHtml(t('sales.tax'))}</td><td class="amount">${escapeHtml(formatCurrency(sale.tax))}</td></tr>` : ''}
+                    <tr class="total"><td>${escapeHtml(t('sales.totalUpper'))}</td><td class="amount">${escapeHtml(formatCurrency(sale.total_amount))}</td></tr>
+                    <tr><td>${escapeHtml(t('sales.paid'))}</td><td class="amount">${escapeHtml(formatCurrency(sale.amount_paid))}</td></tr>
+                    <tr><td>${escapeHtml(t('sales.change'))}</td><td class="amount">${escapeHtml(formatCurrency(sale.change_amount))}</td></tr>
                 </table>
-                <div class="footer">Merci de votre visite !</div>
+                <div class="footer">${escapeHtml(t('receipt.thanks'))}</div>
             </body>
         </html>`;
 }

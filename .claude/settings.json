@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node -e ' *)",
+      "Bash(grep -n 'webClientId\\\\|scopes\\\\|offlineAccess' node_modules/@react-native-google-signin/google-signin/lib/typescript/src/types.d.ts)",
+      "Bash(node -e \"console.log\\(Buffer.from\\('SQLite format 3\\\\0'\\).toString\\('base64'\\)\\)\")",
+      "Bash(node /c/Users/Justarmel/AppData/Local/Temp/claude/d--code-Kitungaweb/e7e58961-9708-4f71-a3b7-088097a44cea/scratchpad/keys.js src/i18n/locales/fr.json)",
+      "Bash(node C:/Users/Justarmel/AppData/Local/Temp/claude/d--code-Kitungaweb/e7e58961-9708-4f71-a3b7-088097a44cea/scratchpad/loc-add.js)",
+      "Bash(node C:/Users/Justarmel/AppData/Local/Temp/claude/d--code-Kitungaweb/e7e58961-9708-4f71-a3b7-088097a44cea/scratchpad/keys.js src/i18n/locales/fr.json)",
+      "Bash(node C:/Users/Justarmel/AppData/Local/Temp/claude/d--code-Kitungaweb/e7e58961-9708-4f71-a3b7-088097a44cea/scratchpad/keys.js src/i18n/locales/en.json)"
+    ]
+  }
+}

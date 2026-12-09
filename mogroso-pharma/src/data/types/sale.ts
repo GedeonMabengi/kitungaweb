@@ -1,7 +1,8 @@
 // src/data/types/sale.ts
+import type { StockUnitCode } from './article';
+
 export type PaymentMethod = 'CASH' | 'CARD' | 'MOBILE' | 'CREDIT' | 'OTHER';
 export type PaymentStatus = 'PENDING' | 'PARTIAL' | 'PAID' | 'CANCELLED';
-export type QuantityType = 'PACK' | 'UNIT';
 
 export type Sale = {
     id: number;
@@ -34,19 +35,17 @@ export type SaleItem = {
     organization_id: number | null;
     sale_id: number;
     article_id: number;
+    unit_code: StockUnitCode;
     quantity: number;
-    quantity_type: QuantityType;
+    /** Contenance de la forme vendue, en unités de base, au moment de la vente */
+    base_quantity: number;
     unit_price: number;
-    discount: number;
     subtotal: number;
     created_at: string;
-    updated_at: string;
 };
 
 export type SaleItemRow = SaleItem & {
     article_name: string | null;
-    article_sku: string | null;
-    article_units_per_pack: number | null;
 };
 
 export type SaleFilters = {
@@ -57,9 +56,8 @@ export type SaleFilters = {
 
 export type NewSaleItem = {
     article_id: number;
+    unit_code: StockUnitCode;
     quantity: number;
-    quantity_type: QuantityType;
-    unit_price: number;
 };
 
 export type NewSaleInput = {
@@ -74,37 +72,3 @@ export type NewSaleInput = {
     customer_phone: string | null;
     notes: string | null;
 };
-
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-    CASH: 'Espèces',
-    CARD: 'Carte',
-    MOBILE: 'Mobile Money',
-    CREDIT: 'Crédit',
-    OTHER: 'Autre',
-};
-
-export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
-    PENDING: 'En attente',
-    PARTIAL: 'Partiel',
-    PAID: 'Payée',
-    CANCELLED: 'Annulée',
-};
-
-/** Calcule le prix unitaire selon le type de vente. */
-export function resolveUnitPrice(
-    article: {
-        price: number;
-        unit_type: QuantityType;
-        unit_price: number | null;
-        units_per_pack: number | null;
-    },
-    quantityType: QuantityType,
-): number {
-    if (quantityType === 'PACK') return Number(article.price || 0);
-    if (article.unit_type === 'PACK') {
-        if (article.unit_price) return Number(article.unit_price);
-        const upp = Number(article.units_per_pack || 1);
-        return upp > 0 ? Number(article.price || 0) / upp : Number(article.price || 0);
-    }
-    return Number(article.price || 0);
-}

@@ -1,5 +1,6 @@
 // src/components/ui/Select.tsx
 import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     Pressable,
     ScrollView,
@@ -49,7 +50,7 @@ export function Select<T extends string | number = string>({
     value,
     onValueChange,
     options,
-    placeholder = 'Sélectionner…',
+    placeholder,
     disabled = false,
     invalid = false,
     title,
@@ -58,6 +59,7 @@ export function Select<T extends string | number = string>({
     textStyle,
     testID,
 }: SelectProps<T>) {
+    const { t } = useTranslation();
     const [open, setOpen] = React.useState(false);
     const selected = options.find((o) => o.value === value);
 
@@ -89,7 +91,7 @@ export function Select<T extends string | number = string>({
                         textStyle,
                     ]}
                 >
-                    {selected ? selected.label : placeholder}
+                    {selected ? selected.label : (placeholder ?? t('common.select'))}
                 </Text>
                 <ChevronDown size={16} color={P.muted} />
             </Pressable>

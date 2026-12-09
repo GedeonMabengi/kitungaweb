@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import {
     ArrowDownLeft,
     ArrowUpRight,
@@ -40,6 +41,7 @@ import { useOrganizationStore } from '../../store/organization.store';
 import { useSessionStore } from '../../store/session.store';
 import { useAuthorization } from '../../lib/authorization';
 import { CashRepo } from '../../data/repositories/cash.repo';
+import { parseAmount } from '../../lib/currency';
 import type {
     CashInputSource,
     CashMovement,
@@ -59,15 +61,8 @@ const P = {
 
 type Panel = 'open' | 'close' | 'input' | 'output' | null;
 
-// Map LOCAL — pas d'import fragile
-const SOURCE_LABELS: Record<string, string> = {
-    SALE: 'Vente',
-    DEPOSIT: 'Dépôt',
-    REFUND: 'Remboursement',
-    OTHER: 'Autre',
-};
-
 export default function CashDashboardScreen() {
+    const { t } = useTranslation();
     const orgId = useOrganizationStore((s) => s.organization?.id ?? null);
     const userId = useSessionStore((s) => s.user?.id ?? 1);
     const { hasPermission } = useAuthorization();
@@ -144,15 +139,15 @@ export default function CashDashboardScreen() {
 
     const handleError = (e: unknown) => {
         setGlobalErrors([
-            e instanceof Error ? e.message : 'Une erreur est survenue.',
+            e instanceof Error ? e.message : t('common.errorOccurred'),
         ]);
     };
 
     const submitOpen = async () => {
         setGlobalErrors([]);
-        const amount = Number(openForm.data.opening_balance);
-        if (!openForm.data.opening_balance || isNaN(amount) || amount < 0) {
-            setGlobalErrors(['Saisis un solde d’ouverture valide.']);
+        const amount = parseAmount(openForm.data.opening_balance);
+        if (!openForm.data.opening_balance.trim() || amount === null) {
+            setGlobalErrors([t('validation.openingBalanceInvalid')]);
             return;
         }
         try {
@@ -173,13 +168,9 @@ export default function CashDashboardScreen() {
     const submitClose = async () => {
         if (!openRegister) return;
         setGlobalErrors([]);
-        const actual = Number(closeForm.data.actual_balance);
-        if (
-            closeForm.data.actual_balance === '' ||
-            isNaN(actual) ||
-            actual < 0
-        ) {
-            setGlobalErrors(['Saisis un solde réel valide.']);
+        const actual = parseAmount(closeForm.data.actual_balance);
+        if (!closeForm.data.actual_balance.trim() || actual === null) {
+            setGlobalErrors([t('validation.actualBalanceInvalid')]);
             return;
         }
         try {
@@ -199,9 +190,9 @@ export default function CashDashboardScreen() {
     const submitInput = async () => {
         if (!openRegister) return;
         setGlobalErrors([]);
-        const amount = Number(inputForm.data.amount);
-        if (!inputForm.data.amount || isNaN(amount) || amount <= 0) {
-            setGlobalErrors(['Montant invalide.']);
+        const amount = parseAmount(inputForm.data.amount);
+        if (amount === null || amount <= 0) {
+            setGlobalErrors([t('validation.amountInvalid')]);
             return;
         }
         try {
@@ -225,13 +216,13 @@ export default function CashDashboardScreen() {
     const submitOutput = async () => {
         if (!openRegister) return;
         setGlobalErrors([]);
-        const amount = Number(outputForm.data.amount);
-        if (!outputForm.data.amount || isNaN(amount) || amount <= 0) {
-            setGlobalErrors(['Montant invalide.']);
+        const amount = parseAmount(outputForm.data.amount);
+        if (amount === null || amount <= 0) {
+            setGlobalErrors([t('validation.amountInvalid')]);
             return;
         }
         if (!outputForm.data.reason.trim()) {
-            setGlobalErrors(['Le motif est obligatoire.']);
+            setGlobalErrors([t('validation.reasonRequired')]);
             return;
         }
         try {
@@ -272,13 +263,13 @@ export default function CashDashboardScreen() {
                 }
                 showsVerticalScrollIndicator={false}
             >
-                {error ? <AlertError errors={[error]} title="Erreur" /> : null}
+                {error ? <AlertError errors={[error]} title={t('common.error')} /> : null}
 
                 <View style={styles.header}>
-                    <Badge variant="secondary">Caisse</Badge>
-                    <Text style={styles.h1}>Pilotage des flux de caisse</Text>
+                    <Badge variant="secondary">{t('nav.cash')}</Badge>
+                    <Text style={styles.h1}>{t('cash.dashboardTitle')}</Text>
                     <Text style={styles.subtitle}>
-                        Ouvre, alimente, débourse puis clôture la caisse.
+                        {t('cash.dashboardSubtitle')}
                     </Text>
                 </View>
 
@@ -290,17 +281,16 @@ export default function CashDashboardScreen() {
                                     <Banknote size={28} color={P.amber} />
                                 </View>
                                 <Text style={styles.heroTitle}>
-                                    Aucune caisse ouverte
+                                    {t('cash.noOpenRegister')}
                                 </Text>
                                 <Text style={styles.heroText}>
-                                    Démarre la journée avec un solde initial,
-                                    puis ajoute les entrées et sorties.
+                                    {t('cash.noOpenRegisterHint')}
                                 </Text>
 
                                 {lastClosed?.actual_balance != null ? (
                                     <View style={styles.lastCloseBox}>
                                         <Text style={styles.lastCloseLabel}>
-                                            DERNIÈRE CLÔTURE
+                                            {t('cash.lastClosing')}
                                         </Text>
                                         <Text style={styles.lastCloseValue}>
                                             {formatCurrency(
@@ -308,7 +298,7 @@ export default function CashDashboardScreen() {
                                             )}
                                         </Text>
                                         <Text style={styles.lastCloseHint}>
-                                            Clôturée le {lastClosed.date}.
+                                            {t('cash.closedOn', { date: lastClosed.date })}
                                         </Text>
                                     </View>
                                 ) : null}
@@ -318,12 +308,11 @@ export default function CashDashboardScreen() {
                                         onPress={() => setActivePanel('open')}
                                         style={{ marginTop: 16 }}
                                     >
-                                        Ouvrir la caisse
+                                        {t('cash.openRegister')}
                                     </Button>
                                 ) : (
                                     <Text style={styles.muted}>
-                                        Ton profil n’a pas la permission d’ouvrir
-                                        une caisse.
+                                        {t('cash.noOpenPermission')}
                                     </Text>
                                 )}
                             </View>
@@ -333,23 +322,23 @@ export default function CashDashboardScreen() {
                     <>
                         <View style={styles.statsGrid}>
                             <StatCard
-                                label="Solde initial"
+                                label={t('cash.openingBalance')}
                                 value={formatCurrency(
                                     openRegister.opening_balance,
                                 )}
                             />
                             <StatCard
-                                label="Entrées"
+                                label={t('cash.inputs')}
                                 value={formatCurrency(openRegister.total_input)}
                                 color={P.emerald}
                             />
                             <StatCard
-                                label="Sorties"
+                                label={t('cash.outputs')}
                                 value={formatCurrency(openRegister.total_output)}
                                 color={P.rose}
                             />
                             <StatCard
-                                label="Disponible"
+                                label={t('cash.available')}
                                 value={formatCurrency(currentBalance)}
                             />
                         </View>
@@ -363,7 +352,7 @@ export default function CashDashboardScreen() {
                                         <ArrowDownLeft size={16} color="#18181B" />
                                     }
                                 >
-                                    Ajouter une entrée
+                                    {t('cash.addInput')}
                                 </Button>
                             ) : null}
                             {canAddOutput ? (
@@ -374,7 +363,7 @@ export default function CashDashboardScreen() {
                                         <ArrowUpRight size={16} color="#18181B" />
                                     }
                                 >
-                                    Ajouter une sortie
+                                    {t('cash.addOutput')}
                                 </Button>
                             ) : null}
                             {canCloseRegister ? (
@@ -383,7 +372,7 @@ export default function CashDashboardScreen() {
                                     onPress={() => setActivePanel('close')}
                                     leftIcon={<Lock size={16} color="#18181B" />}
                                 >
-                                    Clôturer la caisse
+                                    {t('cash.closeRegister')}
                                 </Button>
                             ) : null}
                         </View>
@@ -395,17 +384,17 @@ export default function CashDashboardScreen() {
                                 </View>
                                 <View>
                                     <Text style={styles.synthesisLabel}>
-                                        Synthèse
+                                        {t('cash.summary')}
                                     </Text>
                                     <Text style={styles.synthesisTitle}>
-                                        Flux du jour
+                                        {t('cash.todayFlows')}
                                     </Text>
                                 </View>
                             </View>
 
                             <View style={styles.synthesisRow}>
                                 <Text style={styles.synthesisRowLabel}>
-                                    Ouverture
+                                    {t('cash.opening')}
                                 </Text>
                                 <Text style={styles.synthesisRowValue}>
                                     {formatCurrency(openRegister.opening_balance)}
@@ -413,7 +402,7 @@ export default function CashDashboardScreen() {
                             </View>
                             <View style={styles.synthesisRow}>
                                 <Text style={styles.synthesisRowLabel}>
-                                    Entrées
+                                    {t('cash.inputs')}
                                 </Text>
                                 <Text style={styles.synthesisRowValue}>
                                     {formatCurrency(openRegister.total_input)}
@@ -421,7 +410,7 @@ export default function CashDashboardScreen() {
                             </View>
                             <View style={styles.synthesisRow}>
                                 <Text style={styles.synthesisRowLabel}>
-                                    Sorties
+                                    {t('cash.outputs')}
                                 </Text>
                                 <Text style={styles.synthesisRowValue}>
                                     {formatCurrency(openRegister.total_output)}
@@ -431,7 +420,7 @@ export default function CashDashboardScreen() {
                                 style={[styles.synthesisRow, styles.synthesisTotal]}
                             >
                                 <Text style={styles.synthesisRowLabel}>
-                                    Disponible
+                                    {t('cash.available')}
                                 </Text>
                                 <Text style={styles.synthesisTotalValue}>
                                     {formatCurrency(currentBalance)}
@@ -441,17 +430,16 @@ export default function CashDashboardScreen() {
 
                         <Card>
                             <CardContent>
-                                <Text style={styles.h2}>Historique du jour</Text>
+                                <Text style={styles.h2}>{t('cash.todayHistory')}</Text>
                                 <Text style={styles.muted}>
-                                    Les derniers mouvements enregistrés sur la
-                                    caisse ouverte.
+                                    {t('cash.todayHistoryHint')}
                                 </Text>
 
                                 <View style={{ gap: 10, marginTop: 14 }}>
                                     {movements.length === 0 ? (
                                         <View style={styles.emptyBox}>
                                             <Text style={styles.muted}>
-                                                Aucun mouvement enregistré.
+                                                {t('cash.noMovements')}
                                             </Text>
                                         </View>
                                     ) : (
@@ -480,14 +468,14 @@ export default function CashDashboardScreen() {
                     maxHeightRatio={0.7}
                 >
                     <BottomSheetHeader>
-                        <BottomSheetTitle>Ouvrir la caisse</BottomSheetTitle>
+                        <BottomSheetTitle>{t('cash.openRegister')}</BottomSheetTitle>
                     </BottomSheetHeader>
                     <BottomSheetBody scrollable>
                         {globalErrors.length > 0 ? (
                             <AlertError errors={globalErrors} />
                         ) : null}
 
-                        <FormField label="Solde initial">
+                        <FormField label={t('cash.openingBalance')}>
                             <Input
                                 value={openForm.data.opening_balance}
                                 onChangeText={(v) =>
@@ -508,19 +496,18 @@ export default function CashDashboardScreen() {
                                 }
                             >
                                 <Text style={styles.linkText}>
-                                    Reprendre le solde précédent (
-                                    {formatCurrency(lastClosed.actual_balance)})
+                                    {t('cash.reusePreviousBalance', { amount: formatCurrency(lastClosed.actual_balance) })}
                                 </Text>
                             </Pressable>
                         ) : null}
 
-                        <FormField label="Notes">
+                        <FormField label={t('common.notes')}>
                             <Input
                                 value={openForm.data.notes}
                                 onChangeText={(v) =>
                                     openForm.setData('notes', v)
                                 }
-                                placeholder="Notes d’ouverture"
+                                placeholder={t('cash.openingNotes')}
                                 multiline
                                 numberOfLines={3}
                                 style={{ minHeight: 80, textAlignVertical: 'top' }}
@@ -533,10 +520,10 @@ export default function CashDashboardScreen() {
                                 onPress={() => setActivePanel(null)}
                                 style={{ flex: 1 }}
                             >
-                                Annuler
+                                {t('common.cancel')}
                             </Button>
                             <Button onPress={submitOpen} style={{ flex: 1 }}>
-                                Confirmer
+                                {t('common.confirm')}
                             </Button>
                         </View>
                     </BottomSheetBody>
@@ -551,14 +538,14 @@ export default function CashDashboardScreen() {
                     maxHeightRatio={0.85}
                 >
                     <BottomSheetHeader>
-                        <BottomSheetTitle>Nouvelle entrée</BottomSheetTitle>
+                        <BottomSheetTitle>{t('cash.newInput')}</BottomSheetTitle>
                     </BottomSheetHeader>
                     <BottomSheetBody scrollable>
                         {globalErrors.length > 0 ? (
                             <AlertError errors={globalErrors} />
                         ) : null}
 
-                        <FormField label="Montant">
+                        <FormField label={t('common.amount')}>
                             <Input
                                 value={inputForm.data.amount}
                                 onChangeText={(v) =>
@@ -569,7 +556,7 @@ export default function CashDashboardScreen() {
                             />
                         </FormField>
 
-                        <FormField label="Source">
+                        <FormField label={t('cash.source')}>
                             <Select
                                 value={inputForm.data.source}
                                 onValueChange={(v) =>
@@ -579,33 +566,30 @@ export default function CashDashboardScreen() {
                                     )
                                 }
                                 options={[
-                                    { label: 'Dépôt', value: 'DEPOSIT' },
-                                    {
-                                        label: 'Remboursement',
-                                        value: 'REFUND',
-                                    },
-                                    { label: 'Autre', value: 'OTHER' },
+                                    { label: t('enums.cashSource.DEPOSIT'), value: 'DEPOSIT' },
+                                    { label: t('enums.cashSource.REFUND'), value: 'REFUND' },
+                                    { label: t('enums.cashSource.OTHER'), value: 'OTHER' },
                                 ]}
                             />
                         </FormField>
 
-                        <FormField label="Référence">
+                        <FormField label={t('common.reference')}>
                             <Input
                                 value={inputForm.data.reference}
                                 onChangeText={(v) =>
                                     inputForm.setData('reference', v)
                                 }
-                                placeholder="Optionnel"
+                                placeholder={t('common.optional')}
                             />
                         </FormField>
 
-                        <FormField label="Notes">
+                        <FormField label={t('common.notes')}>
                             <Input
                                 value={inputForm.data.notes}
                                 onChangeText={(v) =>
                                     inputForm.setData('notes', v)
                                 }
-                                placeholder="Notes"
+                                placeholder={t('common.notes')}
                                 multiline
                                 numberOfLines={3}
                                 style={{ minHeight: 80, textAlignVertical: 'top' }}
@@ -618,10 +602,10 @@ export default function CashDashboardScreen() {
                                 onPress={() => setActivePanel(null)}
                                 style={{ flex: 1 }}
                             >
-                                Annuler
+                                {t('common.cancel')}
                             </Button>
                             <Button onPress={submitInput} style={{ flex: 1 }}>
-                                Ajouter
+                                {t('common.add')}
                             </Button>
                         </View>
                     </BottomSheetBody>
@@ -636,14 +620,14 @@ export default function CashDashboardScreen() {
                     maxHeightRatio={0.9}
                 >
                     <BottomSheetHeader>
-                        <BottomSheetTitle>Nouvelle sortie</BottomSheetTitle>
+                        <BottomSheetTitle>{t('cash.newOutput')}</BottomSheetTitle>
                     </BottomSheetHeader>
                     <BottomSheetBody scrollable>
                         {globalErrors.length > 0 ? (
                             <AlertError errors={globalErrors} />
                         ) : null}
 
-                        <FormField label="Montant">
+                        <FormField label={t('common.amount')}>
                             <Input
                                 value={outputForm.data.amount}
                                 onChangeText={(v) =>
@@ -654,43 +638,43 @@ export default function CashDashboardScreen() {
                             />
                         </FormField>
 
-                        <FormField label="Motif">
+                        <FormField label={t('stock.reason')}>
                             <Input
                                 value={outputForm.data.reason}
                                 onChangeText={(v) =>
                                     outputForm.setData('reason', v)
                                 }
-                                placeholder="Ex : Achat fournitures"
+                                placeholder={t('cash.outputReasonPlaceholder')}
                             />
                         </FormField>
 
-                        <FormField label="Bénéficiaire">
+                        <FormField label={t('cash.beneficiary')}>
                             <Input
                                 value={outputForm.data.beneficiary}
                                 onChangeText={(v) =>
                                     outputForm.setData('beneficiary', v)
                                 }
-                                placeholder="Optionnel"
+                                placeholder={t('common.optional')}
                             />
                         </FormField>
 
-                        <FormField label="Référence">
+                        <FormField label={t('common.reference')}>
                             <Input
                                 value={outputForm.data.reference}
                                 onChangeText={(v) =>
                                     outputForm.setData('reference', v)
                                 }
-                                placeholder="Optionnel"
+                                placeholder={t('common.optional')}
                             />
                         </FormField>
 
-                        <FormField label="Notes">
+                        <FormField label={t('common.notes')}>
                             <Input
                                 value={outputForm.data.notes}
                                 onChangeText={(v) =>
                                     outputForm.setData('notes', v)
                                 }
-                                placeholder="Notes"
+                                placeholder={t('common.notes')}
                                 multiline
                                 numberOfLines={3}
                                 style={{ minHeight: 80, textAlignVertical: 'top' }}
@@ -703,10 +687,10 @@ export default function CashDashboardScreen() {
                                 onPress={() => setActivePanel(null)}
                                 style={{ flex: 1 }}
                             >
-                                Annuler
+                                {t('common.cancel')}
                             </Button>
                             <Button onPress={submitOutput} style={{ flex: 1 }}>
-                                Ajouter
+                                {t('common.add')}
                             </Button>
                         </View>
                     </BottomSheetBody>
@@ -721,7 +705,7 @@ export default function CashDashboardScreen() {
                     maxHeightRatio={0.7}
                 >
                     <BottomSheetHeader>
-                        <BottomSheetTitle>Clôturer la caisse</BottomSheetTitle>
+                        <BottomSheetTitle>{t('cash.closeRegister')}</BottomSheetTitle>
                     </BottomSheetHeader>
                     <BottomSheetBody scrollable>
                         {globalErrors.length > 0 ? (
@@ -729,13 +713,13 @@ export default function CashDashboardScreen() {
                         ) : null}
 
                         <View style={styles.recapBox}>
-                            <Text style={styles.recapLabel}>Solde attendu</Text>
+                            <Text style={styles.recapLabel}>{t('cash.expectedBalance')}</Text>
                             <Text style={styles.recapValue}>
                                 {formatCurrency(currentBalance)}
                             </Text>
                         </View>
 
-                        <FormField label="Solde réel compté">
+                        <FormField label={t('cash.countedBalance')}>
                             <Input
                                 value={closeForm.data.actual_balance}
                                 onChangeText={(v) =>
@@ -746,13 +730,13 @@ export default function CashDashboardScreen() {
                             />
                         </FormField>
 
-                        <FormField label="Notes de clôture">
+                        <FormField label={t('cash.closingNotes')}>
                             <Input
                                 value={closeForm.data.notes}
                                 onChangeText={(v) =>
                                     closeForm.setData('notes', v)
                                 }
-                                placeholder="Optionnel"
+                                placeholder={t('common.optional')}
                                 multiline
                                 numberOfLines={3}
                                 style={{ minHeight: 80, textAlignVertical: 'top' }}
@@ -765,14 +749,14 @@ export default function CashDashboardScreen() {
                                 onPress={() => setActivePanel(null)}
                                 style={{ flex: 1 }}
                             >
-                                Annuler
+                                {t('common.cancel')}
                             </Button>
                             <Button
                                 variant="destructive"
                                 onPress={submitClose}
                                 style={{ flex: 1 }}
                             >
-                                Clôturer
+                                {t('cash.close')}
                             </Button>
                         </View>
                     </BottomSheetBody>
@@ -811,14 +795,15 @@ function MovementRow({
     movement: CashMovement;
     formatCurrency: (n: number) => string;
 }) {
+    const { t } = useTranslation();
     if (!movement || typeof movement !== 'object') return null;
 
     const isInput = movement.kind === 'input';
     const sourceKey = typeof movement.source === 'string' ? movement.source : '';
 
     const title = isInput
-        ? SOURCE_LABELS[sourceKey] ?? movement.label ?? 'Entrée'
-        : movement.reason ?? movement.label ?? 'Sortie';
+        ? (sourceKey ? t(`enums.cashSource.${sourceKey}`, { defaultValue: sourceKey }) : null) ?? movement.label ?? t('cash.input')
+        : movement.reason ?? movement.label ?? t('cash.output');
 
     const amount = Number(movement.amount ?? 0);
     const amountStr =
@@ -835,7 +820,7 @@ function MovementRow({
                     {title}
                 </Text>
                 <Text style={styles.movementMeta} numberOfLines={1}>
-                    {movement.reference || movement.notes || 'Sans détails'}
+                    {movement.reference || movement.notes || t('common.noDetails')}
                 </Text>
             </View>
             <Text

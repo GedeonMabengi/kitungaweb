@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRoute } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 
 export function Placeholder({
     title,
@@ -11,18 +12,19 @@ export function Placeholder({
     description?: string;
 }) {
     const route = useRoute();
+    const { t } = useTranslation();
     const finalTitle = title ?? route.name;
 
     return (
         <ScrollView contentContainerStyle={styles.container}>
             <Text style={styles.title}>{finalTitle}</Text>
             <Text style={styles.subtitle}>
-                {description ?? 'Écran en construction'}
+                {description ?? t('placeholder.underConstruction')}
             </Text>
             <View style={styles.card}>
-                <Text style={styles.cardLabel}>Route :</Text>
+                <Text style={styles.cardLabel}>{t('placeholder.route')}</Text>
                 <Text style={styles.cardValue}>{route.name}</Text>
-                <Text style={[styles.cardLabel, { marginTop: 12 }]}>Params :</Text>
+                <Text style={[styles.cardLabel, { marginTop: 12 }]}>{t('placeholder.params')}</Text>
                 <Text style={styles.cardValue}>
                     {JSON.stringify(route.params ?? {}, null, 2)}
                 </Text>

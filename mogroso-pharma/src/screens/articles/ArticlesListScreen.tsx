@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Package, PackagePlus, Pencil, Plus, Trash2 } from 'lucide-react-native';
 
@@ -30,7 +31,8 @@ import { useCategories } from '../../hooks/useCategories';
 import { useOrganizationCurrency } from '../../hooks/useOrganizationCurrency';
 import { useAuthorization } from '../../lib/authorization';
 import { ArticlesRepo } from '../../data/repositories/articles.repo';
-import type { ArticleRow, StockStatus } from '../../data/types/article';
+import { baseUnitOf, stockStatusOf, type ArticleRow, type StockStatus } from '../../data/types/article';
+import { formatDate } from '../../lib/date';
 import type { RootStackParamList } from '../../navigation/types';
 import { ROUTES } from '../../navigation/routes';
 import { useFocusEffect } from '@react-navigation/native';
@@ -45,26 +47,16 @@ const P = {
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-// --- Helpers de badge (portés du web) ---------------------------
-function stockBadgeVariant(article: ArticleRow): 'default' | 'secondary' | 'destructive' | 'outline' {
-    const stock = Number(article.current_stock);
-    const alert = Number(article.alert_threshold);
-    if (stock <= 0) return 'destructive';
-    if (stock <= alert) return 'secondary';
-    return 'default';
-}
-
-function stockLabel(article: ArticleRow): string {
-    const stock = Number(article.current_stock);
-    const alert = Number(article.alert_threshold);
-    if (stock <= 0) return 'Rupture';
-    if (stock <= alert) return 'Stock faible';
-    return 'Disponible';
-}
+const BADGE_VARIANT: Record<StockStatus, 'default' | 'secondary' | 'destructive'> = {
+    ok: 'default',
+    low: 'secondary',
+    out: 'destructive',
+};
 
 // --- Écran ------------------------------------------------------
 export default function ArticlesListScreen() {
     const navigation = useNavigation<Nav>();
+    const { t } = useTranslation();
     const { formatCurrency } = useOrganizationCurrency();
     const { hasPermission } = useAuthorization();
     const canCreate = hasPermission('articles.create');
@@ -97,7 +89,7 @@ export default function ArticlesListScreen() {
 
     // Applique les filtres (debounce simple sur la recherche)
     React.useEffect(() => {
-        const t = setTimeout(() => {
+        const timer = setTimeout(() => {
             setFilters({
                 search,
                 category_id: categoryId,
@@ -106,7 +98,7 @@ export default function ArticlesListScreen() {
                 per_page: 20,
             });
         }, 250);
-        return () => clearTimeout(t);
+        return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search, categoryId, stockStatus]);
 
@@ -118,12 +110,12 @@ export default function ArticlesListScreen() {
 
     const confirmDelete = (article: ArticleRow) => {
         Alert.alert(
-            'Supprimer l’article',
-            `Voulez-vous vraiment supprimer « ${article.name} » ?`,
+            t('articles.deleteTitle'),
+            t('articles.deleteConfirm', { name: article.name }),
             [
-                { text: 'Annuler', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
                 {
-                    text: 'Supprimer',
+                    text: t('common.delete'),
                     style: 'destructive',
                     onPress: async () => {
                         await ArticlesRepo.softDelete(article.id);
@@ -151,17 +143,17 @@ export default function ArticlesListScreen() {
                     <View style={{ gap: 16 }}>
                         {/* En-tête */}
                         <View style={styles.header}>
-                            <Badge variant="secondary">Catalogue</Badge>
-                            <Text style={styles.h1}>Articles et niveau de stock</Text>
+                            <Badge variant="secondary">{t('articles.badge')}</Badge>
+                            <Text style={styles.h1}>{t('articles.title')}</Text>
                             <Text style={styles.subtitle}>
-                                Filtre le catalogue, surveille les seuils critiques.
+                                {t('articles.subtitle')}
                             </Text>
                         </View>
 
                         {/* Filtres */}
                         <View style={{ gap: 10 }}>
                             <Input
-                                placeholder="Nom, SKU, code-barres…"
+                                placeholder={t('articles.searchPlaceholder')}
                                 value={search}
                                 onChangeText={setSearch}
                                 autoCapitalize="none"
@@ -171,10 +163,10 @@ export default function ArticlesListScreen() {
                             <Select
                                 value={categoryId}
                                 onValueChange={(v) => setCategoryId(v)}
-                                placeholder="Toutes catégories"
-                                title="Catégorie"
+                                placeholder={t('articles.allCategories')}
+                                title={t('common.category')}
                                 options={[
-                                    { label: 'Toutes catégories', value: null as any },
+                                    { label: t('articles.allCategories'), value: null as any },
                                     ...categories.map((c) => ({
                                         label: c.name,
                                         value: c.id,
@@ -185,13 +177,13 @@ export default function ArticlesListScreen() {
                             <Select
                                 value={stockStatus}
                                 onValueChange={(v) => setStockStatus(v as StockStatus | '')}
-                                placeholder="Tout le stock"
-                                title="État du stock"
+                                placeholder={t('stock.all')}
+                                title={t('stock.status')}
                                 options={[
-                                    { label: 'Tout le stock', value: '' },
-                                    { label: 'Disponible', value: 'ok' },
-                                    { label: 'Stock faible', value: 'low' },
-                                    { label: 'Rupture', value: 'out' },
+                                    { label: t('stock.all'), value: '' },
+                                    { label: t('stock.ok'), value: 'ok' },
+                                    { label: t('stock.low'), value: 'low' },
+                                    { label: t('stock.out'), value: 'out' },
                                 ]}
                             />
 
@@ -201,7 +193,7 @@ export default function ArticlesListScreen() {
                                     onPress={handleReset}
                                     style={{ flex: 1 }}
                                 >
-                                    Réinitialiser
+                                    {t('common.reset')}
                                 </Button>
                                 {canCreate ? (
                                     <Button
@@ -209,7 +201,7 @@ export default function ArticlesListScreen() {
                                         leftIcon={<PackagePlus size={16} color="#FAFAFA" />}
                                         style={{ flex: 1 }}
                                     >
-                                        Nouvel article
+                                        {t('nav.articleCreate')}
                                     </Button>
                                 ) : null}
                             </View>
@@ -218,7 +210,7 @@ export default function ArticlesListScreen() {
                         {/* Compteur */}
                         <View style={styles.counterRow}>
                             <Text style={styles.counterText}>
-                                {total} article{total > 1 ? 's' : ''}
+                                {t(total > 1 ? 'articles.countMany' : 'articles.countOne', { n: total })}
                             </Text>
                         </View>
                     </View>
@@ -245,7 +237,7 @@ export default function ArticlesListScreen() {
                     ) : (
                         <View style={styles.empty}>
                             <Package size={32} color={P.muted} />
-                            <Text style={styles.emptyText}>Aucun article trouvé</Text>
+                            <Text style={styles.emptyText}>{t('articles.empty')}</Text>
                         </View>
                     )
                 }
@@ -281,7 +273,7 @@ export default function ArticlesListScreen() {
                                 if (a) navigation.navigate('Articles.Edit', { id: a.id });
                             }}
                         >
-                            Modifier
+                            {t('common.edit')}
                         </Button>
                     ) : null}
                     {canDelete ? (
@@ -294,7 +286,7 @@ export default function ArticlesListScreen() {
                                 if (a) confirmDelete(a);
                             }}
                         >
-                            Supprimer
+                            {t('common.delete')}
                         </Button>
                     ) : null}
                 </BottomSheetBody>
@@ -315,6 +307,8 @@ function ArticleCard({
     onPress: () => void;
     onLongPress?: () => void;
 }) {
+    const { t } = useTranslation();
+    const baseUnit = baseUnitOf(article.units);
     return (
         <Pressable
             onPress={onPress}
@@ -328,27 +322,30 @@ function ArticleCard({
                         {article.name}
                     </Text>
                     <Text style={styles.cardSubtitle} numberOfLines={1}>
-                        {article.category_name ?? 'Sans catégorie'}
-                        {article.sku ? ` · ${article.sku}` : ''}
+                        {article.category_name ?? t('common.noCategory')}
                     </Text>
                 </View>
-                <Badge variant={stockBadgeVariant(article)}>
-                    {stockLabel(article)}
+                <Badge variant={BADGE_VARIANT[stockStatusOf(article)]}>
+                    {t(`stock.${stockStatusOf(article)}`)}
                 </Badge>
             </View>
 
             <View style={styles.cardGrid}>
                 <View style={styles.cell}>
-                    <Text style={styles.cellLabel}>Prix</Text>
-                    <Text style={styles.cellValue}>{formatCurrency(article.price)}</Text>
+                    <Text style={styles.cellLabel}>{t('common.price')}</Text>
+                    <Text style={styles.cellValue}>
+                        {baseUnit ? formatCurrency(baseUnit.price) : '-'}
+                    </Text>
                 </View>
                 <View style={styles.cell}>
-                    <Text style={styles.cellLabel}>Stock</Text>
-                    <Text style={styles.cellValue}>{article.current_stock}</Text>
+                    <Text style={styles.cellLabel}>{t('common.stock')}</Text>
+                    <Text style={styles.cellValue}>
+                        {article.sellable_stock} {baseUnit ? t(`enums.stockUnit.${baseUnit.unit_code}`) : ''}
+                    </Text>
                 </View>
                 <View style={styles.cell}>
-                    <Text style={styles.cellLabel}>Type</Text>
-                    <Text style={styles.cellValue}>{article.unit_type}</Text>
+                    <Text style={styles.cellLabel}>{t('articles.nextExpiry')}</Text>
+                    <Text style={styles.cellValue}>{formatDate(article.next_expiration_date)}</Text>
                 </View>
             </View>
         </Pressable>

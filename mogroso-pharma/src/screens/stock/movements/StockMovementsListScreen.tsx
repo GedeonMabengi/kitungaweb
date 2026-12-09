@@ -14,6 +14,7 @@ import {
     useNavigation,
 } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { ArrowRightLeft, ArrowDown, ArrowUp, Plus, Settings2 } from 'lucide-react-native';
 
 import { Badge } from '../../../components/ui/Badge';
@@ -24,11 +25,11 @@ import { Skeleton } from '../../../components/ui/Skeleton';
 import { useStockMovements } from '../../../hooks/useStockMovements';
 import { useArticles } from '../../../hooks/useArticles';
 import { useAuthorization } from '../../../lib/authorization';
-import {
-    MOVEMENT_TYPE_LABELS,
-    type StockMovementRow,
-    type StockMovementType,
+import type {
+    StockMovementRow,
+    StockMovementType,
 } from '../../../data/types/stock';
+import { dateLocale } from '../../../i18n';
 import type { RootStackParamList } from '../../../navigation/types';
 
 const P = {
@@ -43,6 +44,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export default function StockMovementsListScreen() {
     const navigation = useNavigation<Nav>();
+    const { t } = useTranslation();
     const { hasPermission } = useAuthorization();
     const canCreate = hasPermission('stock.movements.create') || hasPermission('stock.manage');
 
@@ -54,7 +56,7 @@ export default function StockMovementsListScreen() {
     const { data, total, loading, refreshing, setFilters, refresh } = useStockMovements();
 
     React.useEffect(() => {
-        const t = setTimeout(() => {
+        const timer = setTimeout(() => {
             setFilters({
                 search,
                 article_id: articleId,
@@ -63,7 +65,7 @@ export default function StockMovementsListScreen() {
                 per_page: 20,
             });
         }, 250);
-        return () => clearTimeout(t);
+        return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search, articleId, movementType]);
 
@@ -91,17 +93,17 @@ export default function StockMovementsListScreen() {
                 ListHeaderComponent={
                     <View style={{ gap: 16 }}>
                         <View style={styles.header}>
-                            <Badge variant="secondary">Stock</Badge>
+                            <Badge variant="secondary">{t('nav.stock')}</Badge>
                             <Text style={styles.h1}>
-                                Historique des mouvements
+                                {t('stock.historyTitle')}
                             </Text>
                             <Text style={styles.subtitle}>
-                                Entrées, sorties, ajustements et ventes par article.
+                                {t('stock.historySubtitle')}
                             </Text>
                         </View>
 
                         <Input
-                            placeholder="Rechercher un article…"
+                            placeholder={t('stock.searchArticle')}
                             value={search}
                             onChangeText={setSearch}
                             autoCapitalize="none"
@@ -110,10 +112,10 @@ export default function StockMovementsListScreen() {
                         <Select
                             value={articleId}
                             onValueChange={(v) => setArticleId(v)}
-                            placeholder="Tous les articles"
-                            title="Article"
+                            placeholder={t('stock.allArticles')}
+                            title={t('articles.badgeOne')}
                             options={[
-                                { label: 'Tous les articles', value: null as any },
+                                { label: t('stock.allArticles'), value: null as any },
                                 ...articles.map((a) => ({
                                     label: a.name,
                                     value: a.id,
@@ -126,15 +128,15 @@ export default function StockMovementsListScreen() {
                             onValueChange={(v) =>
                                 setMovementType(v as StockMovementType | '')
                             }
-                            placeholder="Tous les types"
-                            title="Type de mouvement"
+                            placeholder={t('stock.allTypes')}
+                            title={t('stock.movementType')}
                             options={[
-                                { label: 'Tous les types', value: '' },
-                                { label: 'Entrée', value: 'IN' },
-                                { label: 'Sortie', value: 'OUT' },
-                                { label: 'Ajustement', value: 'ADJUSTMENT' },
-                                { label: 'Vente', value: 'SALE' },
-                                { label: 'Retour', value: 'RETURN' },
+                                { label: t('stock.allTypes'), value: '' },
+                                { label: t('enums.movementType.IN'), value: 'IN' },
+                                { label: t('enums.movementType.OUT'), value: 'OUT' },
+                                { label: t('enums.movementType.ADJUSTMENT'), value: 'ADJUSTMENT' },
+                                { label: t('enums.movementType.SALE'), value: 'SALE' },
+                                { label: t('enums.movementType.RETURN'), value: 'RETURN' },
                             ]}
                         />
 
@@ -144,7 +146,7 @@ export default function StockMovementsListScreen() {
                                 onPress={handleReset}
                                 style={{ flex: 1 }}
                             >
-                                Réinitialiser
+                                {t('common.reset')}
                             </Button>
                             {canCreate ? (
                                 <Button
@@ -154,13 +156,13 @@ export default function StockMovementsListScreen() {
                                     leftIcon={<Plus size={16} color="#FAFAFA" />}
                                     style={{ flex: 1 }}
                                 >
-                                    Nouveau mouvement
+                                    {t('nav.movementCreate')}
                                 </Button>
                             ) : null}
                         </View>
 
                         <Text style={styles.counter}>
-                            {total} mouvement{total > 1 ? 's' : ''}
+                            {t(total > 1 ? 'stock.countMany' : 'stock.countOne', { n: total })}
                         </Text>
                     </View>
                 }
@@ -176,7 +178,7 @@ export default function StockMovementsListScreen() {
                         <View style={styles.empty}>
                             <ArrowRightLeft size={32} color={P.muted} />
                             <Text style={styles.emptyText}>
-                                Aucun mouvement de stock trouvé.
+                                {t('stock.empty')}
                             </Text>
                         </View>
                     )
@@ -188,6 +190,8 @@ export default function StockMovementsListScreen() {
 
 // --- Card mouvement --------------------------------------------
 function MovementCard({ movement }: { movement: StockMovementRow }) {
+    const { t } = useTranslation();
+    const baseLabel = movement.base_unit_code ? t(`enums.stockUnit.${movement.base_unit_code}`) : '';
     const isIn =
         movement.movement_type === 'IN' || movement.movement_type === 'RETURN';
     const isAdjust = movement.movement_type === 'ADJUSTMENT';
@@ -212,7 +216,7 @@ function MovementCard({ movement }: { movement: StockMovementRow }) {
                         {movement.article_name ?? '-'}
                     </Text>
                     <Text style={styles.cardSubtitle} numberOfLines={1}>
-                        {MOVEMENT_TYPE_LABELS[movement.movement_type]}
+                        {t(`enums.movementType.${movement.movement_type}`)}
                         {movement.reason ? ` · ${movement.reason}` : ''}
                     </Text>
                     <Text style={styles.cardMeta} numberOfLines={1}>
@@ -222,23 +226,23 @@ function MovementCard({ movement }: { movement: StockMovementRow }) {
                 </View>
 
                 <Badge variant="outline">
-                    {`${movement.quantity} ${movement.quantity_type}`}
+                    {`${movement.quantity} ${t(`enums.stockUnit.${movement.unit_code}`)}`}
                 </Badge>
             </View>
 
             <View style={styles.stockRow}>
                 <View style={styles.stockCell}>
-                    <Text style={styles.cellLabel}>Avant</Text>
-                    <Text style={styles.cellValue}>{movement.stock_before}</Text>
+                    <Text style={styles.cellLabel}>{t('stock.before')}</Text>
+                    <Text style={styles.cellValue}>{movement.stock_before} {baseLabel}</Text>
                 </View>
                 <ArrowRightLeft size={16} color={P.muted} />
                 <View style={styles.stockCell}>
-                    <Text style={styles.cellLabel}>Après</Text>
-                    <Text style={styles.cellValue}>{movement.stock_after}</Text>
+                    <Text style={styles.cellLabel}>{t('stock.after')}</Text>
+                    <Text style={styles.cellValue}>{movement.stock_after} {baseLabel}</Text>
                 </View>
                 {movement.reference ? (
                     <View style={[styles.stockCell, { flex: 2 }]}>
-                        <Text style={styles.cellLabel}>Référence</Text>
+                        <Text style={styles.cellLabel}>{t('common.reference')}</Text>
                         <Text style={styles.cellValue} numberOfLines={1}>
                             {movement.reference}
                         </Text>
@@ -253,12 +257,13 @@ function formatDate(iso: string): string {
     if (!iso) return '-';
     const d = new Date(iso.replace(' ', 'T'));
     if (isNaN(d.getTime())) return iso;
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const yyyy = d.getFullYear();
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mn = String(d.getMinutes()).padStart(2, '0');
-    return `${dd}/${mm}/${yyyy} ${hh}:${mn}`;
+    return d.toLocaleString(dateLocale(), {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
 }
 
 // --- Styles ----------------------------------------------------

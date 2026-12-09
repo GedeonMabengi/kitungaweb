@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import {
     AlertTriangle,
     ArrowRight,
@@ -31,7 +32,7 @@ import { useDashboard } from '../../hooks/useDashboard';
 import { useOrganizationCurrency } from '../../hooks/useOrganizationCurrency';
 import { useSessionStore } from '../../store/session.store';
 import { useAuthorization } from '../../lib/authorization';
-import { MOVEMENT_TYPE_LABELS } from '../../data/types/stock';
+import { dateLocale } from '../../i18n';
 import type { RootStackParamList } from '../../navigation/types';
 
 const P = {
@@ -50,6 +51,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 // -------------------------------------------------------------
 export default function DashboardScreen() {
     const navigation = useNavigation<Nav>();
+    const { t } = useTranslation();
     const user = useSessionStore((s) => s.user);
     const { hasPermission } = useAuthorization();
     const { formatCurrency } = useOrganizationCurrency();
@@ -58,7 +60,8 @@ export default function DashboardScreen() {
         stats,
         recentSales,
         recentMovements,
-        expiringArticles,
+        expiringBatches,
+        expiryAlertDays,
         openRegister,
         loading,
         refreshing,
@@ -113,23 +116,23 @@ export default function DashboardScreen() {
             >
                 {/* HERO */}
                 <View style={styles.hero}>
-                    <Badge variant="secondary">Tableau de bord</Badge>
-                    <Text style={styles.heroGreeting}>Bonjour</Text>
-                    <Text style={styles.heroName}>{user?.name ?? 'Utilisateur'}</Text>
+                    <Badge variant="secondary">{t('dashboard.badge')}</Badge>
+                    <Text style={styles.heroGreeting}>{t('dashboard.hello')}</Text>
+                    <Text style={styles.heroName}>{user?.name ?? t('common.user')}</Text>
                     <Text style={styles.heroSubtitle}>
                         {isAdmin
-                            ? 'Vous pilotez l’ensemble du système avec une vision transversale.'
+                            ? t('dashboard.subtitleAdmin')
                             : isStockManager
-                              ? 'Votre priorité : surveiller le stock et les péremptions.'
+                              ? t('dashboard.subtitleStock')
                               : isSeller
-                                ? 'Accès orienté ventes pour la caisse et le point de vente.'
-                                : 'Suivi de la caisse et des flux financiers.'}
+                                ? t('dashboard.subtitleSeller')
+                                : t('dashboard.subtitleCashier')}
                     </Text>
 
                     <View style={styles.rolesRow}>
                         {roles.map((role) => (
                             <Badge key={role} variant="outline">
-                                {roleLabel(role)}
+                                {t(`enums.role.${role}`, { defaultValue: role })}
                             </Badge>
                         ))}
                     </View>
@@ -140,24 +143,24 @@ export default function DashboardScreen() {
                             <>
                                 <View style={[styles.heroCard, styles.heroCardDark]}>
                                     <Text style={styles.heroCardLabelDark}>
-                                        Ventes aujourd’hui
+                                        {t('dashboard.todaySales')}
                                     </Text>
                                     <Text style={styles.heroCardValueDark}>
                                         {formatCurrency(stats.todaySales)}
                                     </Text>
                                     <Text style={styles.heroCardHintDark}>
-                                        {stats.todaySalesCount} transaction(s)
+                                        {t('dashboard.transactions', { n: stats.todaySalesCount })}
                                     </Text>
                                 </View>
                                 <View style={[styles.heroCard, styles.heroCardLight]}>
                                     <Text style={styles.heroCardLabel}>
-                                        Mois en cours
+                                        {t('dashboard.currentMonth')}
                                     </Text>
                                     <Text style={styles.heroCardValue}>
                                         {formatCurrency(stats.monthSales)}
                                     </Text>
                                     <Text style={styles.heroCardHint}>
-                                        Activité cumulée sur la période
+                                        {t('dashboard.cumulativeActivity')}
                                     </Text>
                                 </View>
                             </>
@@ -165,24 +168,24 @@ export default function DashboardScreen() {
                             <>
                                 <View style={[styles.heroCard, styles.heroCardDark]}>
                                     <Text style={styles.heroCardLabelDark}>
-                                        Caisse du jour
+                                        {t('dashboard.todayRegister')}
                                     </Text>
                                     <Text style={styles.heroCardValueDark}>
-                                        {openRegister ? 'Ouverte' : 'Fermée'}
+                                        {openRegister ? t('cash.open') : t('dashboard.closed')}
                                     </Text>
                                     <Text style={styles.heroCardHintDark}>
-                                        Partagée par votre organisation
+                                        {t('dashboard.sharedByOrganization')}
                                     </Text>
                                 </View>
                                 <View style={[styles.heroCard, styles.heroCardLight]}>
                                     <Text style={styles.heroCardLabel}>
-                                        Solde courant
+                                        {t('dashboard.currentBalance')}
                                     </Text>
                                     <Text style={styles.heroCardValue}>
                                         {formatCurrency(currentBalance)}
                                     </Text>
                                     <Text style={styles.heroCardHint}>
-                                        Entrées et sorties
+                                        {t('dashboard.inputsAndOutputs')}
                                     </Text>
                                 </View>
                             </>
@@ -190,18 +193,18 @@ export default function DashboardScreen() {
                             <>
                                 <View style={[styles.heroCard, styles.heroCardDark]}>
                                     <Text style={styles.heroCardLabelDark}>
-                                        Articles suivis
+                                        {t('dashboard.trackedArticles')}
                                     </Text>
                                     <Text style={styles.heroCardValueDark}>
                                         {stats.totalArticles}
                                     </Text>
                                     <Text style={styles.heroCardHintDark}>
-                                        Catalogue actif
+                                        {t('dashboard.activeCatalog')}
                                     </Text>
                                 </View>
                                 <View style={[styles.heroCard, styles.heroCardLight]}>
                                     <Text style={styles.heroCardLabel}>
-                                        Alertes stock
+                                        {t('dashboard.stockAlerts')}
                                     </Text>
                                     <Text
                                         style={[
@@ -212,7 +215,7 @@ export default function DashboardScreen() {
                                         {stats.lowStockCount}
                                     </Text>
                                     <Text style={styles.heroCardHint}>
-                                        À réapprovisionner
+                                        {t('dashboard.toRestock')}
                                     </Text>
                                 </View>
                             </>
@@ -227,7 +230,7 @@ export default function DashboardScreen() {
                             onPress={() => navigation.navigate('Main', { screen: 'Sales.POS' } as any)}
                             style={{ flex: 1 }}
                         >
-                            Nouvelle vente
+                            {t('dashboard.newSale')}
                         </Button>
                     ) : null}
                     {canViewArticles ? (
@@ -238,7 +241,7 @@ export default function DashboardScreen() {
                             }
                             style={{ flex: 1 }}
                         >
-                            Voir le stock
+                            {t('dashboard.viewStock')}
                         </Button>
                     ) : null}
                     {canViewCash ? (
@@ -249,7 +252,7 @@ export default function DashboardScreen() {
                             }
                             style={{ flex: 1 }}
                         >
-                            Caisse
+                            {t('nav.cash')}
                         </Button>
                     ) : null}
                 </View>
@@ -260,12 +263,12 @@ export default function DashboardScreen() {
                         <>
                             <MetricCard
                                 icon={<Package size={20} color="#334155" />}
-                                label="Articles actifs"
+                                label={t('dashboard.activeArticles')}
                                 value={String(stats.totalArticles)}
                             />
                             <MetricCard
                                 icon={<AlertTriangle size={20} color="#B45309" />}
-                                label="Stock faible"
+                                label={t('stock.low')}
                                 value={String(stats.lowStockCount)}
                                 tone="amber"
                             />
@@ -275,13 +278,13 @@ export default function DashboardScreen() {
                         <>
                             <MetricCard
                                 icon={<ShoppingBag size={20} color="#047857" />}
-                                label="Ventes du jour"
+                                label={t('dashboard.todaySalesShort')}
                                 value={formatCurrency(stats.todaySales)}
                                 tone="emerald"
                             />
                             <MetricCard
                                 icon={<CreditCard size={20} color="#0369A1" />}
-                                label="Ventes du mois"
+                                label={t('dashboard.monthSales')}
                                 value={formatCurrency(stats.monthSales)}
                                 tone="sky"
                             />
@@ -291,13 +294,13 @@ export default function DashboardScreen() {
                         <>
                             <MetricCard
                                 icon={<Wallet size={20} color="#0369A1" />}
-                                label="Caisse ouverte"
-                                value={openRegister ? 'Oui' : 'Non'}
+                                label={t('dashboard.openRegister')}
+                                value={openRegister ? t('common.yes') : t('common.no')}
                                 tone="sky"
                             />
                             <MetricCard
                                 icon={<RefreshCcw size={20} color="#B45309" />}
-                                label="Solde courant"
+                                label={t('dashboard.currentBalance')}
                                 value={formatCurrency(currentBalance)}
                                 tone="amber"
                             />
@@ -308,14 +311,14 @@ export default function DashboardScreen() {
                 {/* VENTES RÉCENTES */}
                 {(isAdmin || isSeller) && (
                     <Section
-                        label="Activité commerciale"
-                        title="Ventes récentes"
-                        actionLabel="Historique"
+                        label={t('dashboard.salesActivity')}
+                        title={t('reports.recentSales')}
+                        actionLabel={t('dashboard.history')}
                         onAction={() =>
                             navigation.navigate('Main', { screen: 'Sales.List' } as any)
                         }
                         empty={recentSales.length === 0}
-                        emptyText="Aucune vente récente à afficher."
+                        emptyText={t('dashboard.noRecentSales')}
                     >
                         {recentSales.map((s) => (
                             <Pressable
@@ -331,7 +334,7 @@ export default function DashboardScreen() {
                                 <View style={{ flex: 1, minWidth: 0 }}>
                                     <Text style={styles.rowTitle}>{s.reference}</Text>
                                     <Text style={styles.rowSubtitle} numberOfLines={1}>
-                                        {s.customer_name || s.user_name || 'Client de passage'}
+                                        {s.customer_name || s.user_name || t('dashboard.walkInCustomer')}
                                     </Text>
                                 </View>
                                 <View style={{ alignItems: 'flex-end' }}>
@@ -350,31 +353,31 @@ export default function DashboardScreen() {
                 {/* MOUVEMENTS RÉCENTS */}
                 {(isAdmin || isStockManager) && (
                     <Section
-                        label="Stock"
-                        title="Mouvements récents"
-                        actionLabel="Consulter"
+                        label={t('nav.stock')}
+                        title={t('reports.recentMovements')}
+                        actionLabel={t('dashboard.consult')}
                         onAction={() =>
                             navigation.navigate('Main', { screen: 'Stock.Movements' } as any)
                         }
                         empty={recentMovements.length === 0}
-                        emptyText="Aucun mouvement récent à afficher."
+                        emptyText={t('dashboard.noRecentMovements')}
                     >
                         {recentMovements.map((m) => (
                             <View key={m.id} style={styles.row}>
                                 <View style={{ flex: 1, minWidth: 0 }}>
                                     <Text style={styles.rowTitle} numberOfLines={1}>
-                                        {m.article_name ?? 'Article'}
+                                        {m.article_name ?? t('articles.badgeOne')}
                                     </Text>
                                     <Text style={styles.rowSubtitle} numberOfLines={1}>
-                                        {m.user_name ?? 'Système'} · {formatDate(m.created_at)}
+                                        {m.user_name ?? t('common.system')} · {formatDate(m.created_at)}
                                     </Text>
                                 </View>
                                 <View style={{ alignItems: 'flex-end' }}>
                                     <Text style={styles.rowValue}>
-                                        {MOVEMENT_TYPE_LABELS[m.movement_type as keyof typeof MOVEMENT_TYPE_LABELS] ?? m.movement_type}
+                                        {t(`enums.movementType.${m.movement_type}`, { defaultValue: m.movement_type })}
                                     </Text>
                                     <Text style={styles.rowMeta}>
-                                        Qté {m.quantity}
+                                        {t('dashboard.qty', { n: m.quantity })}
                                     </Text>
                                 </View>
                             </View>
@@ -391,26 +394,28 @@ export default function DashboardScreen() {
                                     <CalendarClock size={20} color="#B45309" />
                                 </View>
                                 <View style={{ flex: 1 }}>
-                                    <Text style={styles.sectionLabelAmber}>Alertes</Text>
+                                    <Text style={styles.sectionLabelAmber}>{t('dashboard.alerts')}</Text>
                                     <Text style={styles.sectionTitle}>
-                                        Péremption à surveiller
+                                        {t('dashboard.expiryToWatchDays', { n: expiryAlertDays })}
                                     </Text>
                                 </View>
                             </View>
 
-                            {expiringArticles.length === 0 ? (
+                            {expiringBatches.length === 0 ? (
                                 <View style={styles.emptyBox}>
                                     <Text style={styles.emptyText}>
-                                        Aucun article critique pour le moment.
+                                        {t('dashboard.noCriticalArticles')}
                                     </Text>
                                 </View>
                             ) : (
                                 <View style={{ gap: 10, marginTop: 14 }}>
-                                    {expiringArticles.map((a) => (
-                                        <View key={a.id} style={styles.expiringRow}>
-                                            <Text style={styles.rowTitle}>{a.name}</Text>
+                                    {expiringBatches.map((a) => (
+                                        <View key={a.batch_id} style={styles.expiringRow}>
+                                            <Text style={styles.rowTitle}>
+                                                {a.name} · {a.quantity} {a.base_unit_code ? t(`enums.stockUnit.${a.base_unit_code}`) : ''}
+                                            </Text>
                                             <Text style={styles.rowSubtitle}>
-                                                Expire le {formatDate(a.expiration_date)}
+                                                {t('reports.expiresOn', { date: formatDate(a.expiration_date) })}
                                             </Text>
                                         </View>
                                     ))}
@@ -423,18 +428,18 @@ export default function DashboardScreen() {
                 {/* CAISSE (vue caissier) */}
                 {isCashier && (
                     <View style={styles.cashCard}>
-                        <Text style={styles.cashLabel}>Caisse</Text>
-                        <Text style={styles.cashTitle}>État du poste</Text>
+                        <Text style={styles.cashLabel}>{t('nav.cash')}</Text>
+                        <Text style={styles.cashTitle}>{t('dashboard.stationState')}</Text>
 
                         <View style={styles.cashGrid}>
                             <View style={styles.cashCell}>
-                                <Text style={styles.cashCellLabel}>Solde initial</Text>
+                                <Text style={styles.cashCellLabel}>{t('cash.openingBalance')}</Text>
                                 <Text style={styles.cashCellValue}>
                                     {formatCurrency(openRegister?.opening_balance ?? 0)}
                                 </Text>
                             </View>
                             <View style={styles.cashCell}>
-                                <Text style={styles.cashCellLabel}>Solde courant</Text>
+                                <Text style={styles.cashCellLabel}>{t('dashboard.currentBalance')}</Text>
                                 <Text style={styles.cashCellValue}>
                                     {formatCurrency(currentBalance)}
                                 </Text>
@@ -447,7 +452,7 @@ export default function DashboardScreen() {
                             }
                             style={{ marginTop: 14 }}
                         >
-                            Gérer la caisse
+                            {t('dashboard.manageCash')}
                         </Button>
                     </View>
                 )}
@@ -555,21 +560,11 @@ function formatDate(value?: string | null): string {
     if (!value) return '-';
     const d = new Date(value.replace(' ', 'T'));
     if (isNaN(d.getTime())) return value;
-    return d.toLocaleDateString('fr-FR', {
+    return d.toLocaleDateString(dateLocale(), {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
     });
-}
-
-function roleLabel(role: string): string {
-    const map: Record<string, string> = {
-        admin: 'Administrateur',
-        gestionnaire_stock: 'Gestionnaire stock',
-        vendeur: 'Vendeur',
-        caissier: 'Caissier',
-    };
-    return map[role] ?? role;
 }
 
 // -------------------------------------------------------------

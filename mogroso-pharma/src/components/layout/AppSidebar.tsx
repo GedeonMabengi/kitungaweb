@@ -5,6 +5,7 @@ import {
     DrawerContentScrollView,
     DrawerContentComponentProps,
 } from '@react-navigation/drawer';
+import { useTranslation } from 'react-i18next';
 import {
     LayoutGrid,
     Package,
@@ -24,39 +25,44 @@ import { AppLogo } from './AppLogo';
 import { NavMain } from './NavMain';
 import { NavFooter } from './NavFooter';
 import { NavUser } from './NavUser';
+import { useAuthorization } from '../../lib/authorization';
 import { Printer } from 'lucide-react-native';
 
 const mainNavItems: NavItem[] = [
-    { title: 'Dashboard',  route: ROUTES.Dashboard,        icon: LayoutGrid },
-    { title: 'POS',        route: ROUTES.Sales.POS,        icon: ShoppingCart },
-    { title: 'Articles',   route: ROUTES.Articles.List,    icon: Package },
-    { title: 'Catégories', route: ROUTES.Categories.List,  icon: FolderTree },
-    { title: 'Stock',      route: ROUTES.Stock.Movements,  icon: Warehouse },
-    { title: 'Caisse',     route: ROUTES.Cash.Dashboard,   icon: Wallet },
-    { title: 'Ventes',     route: ROUTES.Sales.List,       icon: ShoppingCart },
-    { title: 'Rapports',   route: ROUTES.Reports.Index,    icon: BarChart3 },
+    { title: 'nav.dashboard',  route: ROUTES.Dashboard,        icon: LayoutGrid },
+    { title: 'nav.pos',      route: ROUTES.Sales.POS,        icon: ShoppingCart },
+    { title: 'nav.articles', route: ROUTES.Articles.List,    icon: Package },
+    { title: 'nav.categories', route: ROUTES.Categories.List,  icon: FolderTree },
+    { title: 'nav.stock',    route: ROUTES.Stock.Movements,  icon: Warehouse },
+    { title: 'nav.cash',     route: ROUTES.Cash.Dashboard,   icon: Wallet },
+    { title: 'nav.sales',    route: ROUTES.Sales.List,       icon: ShoppingCart },
+    { title: 'nav.reports',  route: ROUTES.Reports.Index,    icon: BarChart3 },
 ];
 
 const adminNavItems: NavItem[] = [
-    { title: 'Utilisateurs', route: ROUTES.Admin.Users.List, icon: Users },
+    { title: 'nav.users', route: ROUTES.Admin.Users.List, icon: Users },
 ];
 
 const settingsNavItems: NavItem[] = [
-    { title: 'Paramètres', route: ROUTES.Settings.Profile, icon: Settings },
-    // { title: 'Paramètres', route: ROUTES.Settings.Profile, icon: Settings },
-    { title: 'Imprimante', route: ROUTES.Settings.Printer, icon: Printer },
+    { title: 'nav.settings', route: ROUTES.Settings.Profile, icon: Settings },
+    { title: 'nav.printer', route: ROUTES.Settings.Printer, icon: Printer },
 ];
 
 
 const footerNavItems: NavItem[] = [
     {
-        title: 'Documentation',
+        title: 'nav.documentation',
         route: 'https://laravel.com/docs',
         icon: BookOpen,
     },
 ];
 
+/** Les titres des entrées sont des clés de traduction, traduites dans NavMain/NavFooter. */
 export function AppSidebar(props: DrawerContentComponentProps) {
+    const { t } = useTranslation();
+    const { hasPermission } = useAuthorization();
+    const visibleMain = mainNavItems.filter((item) => item.route !== ROUTES.Reports.Index || hasPermission('reports.view'));
+
     return (
         <DrawerContentScrollView
             {...props}
@@ -68,18 +74,20 @@ export function AppSidebar(props: DrawerContentComponentProps) {
 
             <View style={styles.content}>
                 <NavMain
-                    items={mainNavItems}
-                    label="Plateforme"
+                    items={visibleMain}
+                    label={t('nav.groupPlatform')}
                     navigation={props.navigation}
                 />
-                <NavMain
-                    items={adminNavItems}
-                    label="Administration"
-                    navigation={props.navigation}
-                />
+                {hasPermission('users.manage') ? (
+                    <NavMain
+                        items={adminNavItems}
+                        label={t('nav.groupAdmin')}
+                        navigation={props.navigation}
+                    />
+                ) : null}
                 <NavMain
                     items={settingsNavItems}
-                    label="Paramètres"
+                    label={t('nav.groupSettings')}
                     navigation={props.navigation}
                 />
             </View>

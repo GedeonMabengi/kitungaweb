@@ -3,6 +3,7 @@ import ExpoBluetoothPrinter, {
     type BluetoothDevice,
 } from 'expo-bluetooth-printer';
 import type { SaleItemRow, SaleRow } from '../data/types/sale';
+import i18n, { dateLocale } from '../i18n';
 
 const ADDRESS_KEY = '@kitunga/printer_address';
 const TYPE_KEY = '@kitunga/printer_type';
@@ -73,7 +74,7 @@ export const PrinterService = {
                     for (const device of devices) {
                         if (!device?.address) continue;
                         found.set(device.address, {
-                            name: device.name || 'Imprimante',
+                            name: device.name || i18n.t('nav.printer'),
                             address: device.address,
                             type: device.type === 'ble' ? 'ble' : 'classic',
                         });
@@ -138,56 +139,56 @@ export const PrinterService = {
         if (!address) {
             return {
                 success: false,
-                error: 'Aucune imprimante configurée. Va dans Paramètres → Imprimante.',
+                error: i18n.t('printer.notConfigured'),
             };
         }
         if (!(await this.isBluetoothEnabled())) {
-            return { success: false, error: 'Le Bluetooth est désactivé.' };
+            return { success: false, error: i18n.t('printer.bluetoothDisabled') };
         }
         if (!(await this.connect(address, await getPrinterType()))) {
             return {
                 success: false,
-                error: "Impossible de se connecter à l'imprimante.",
+                error: i18n.t('printer.connectFailed'),
             };
         }
 
         try {
             await ExpoBluetoothPrinter.printText(organizationName, 'center');
             await ExpoBluetoothPrinter.printSeparator();
-            await ExpoBluetoothPrinter.printText(`Réf: ${sale.reference}`);
+            await ExpoBluetoothPrinter.printText(`${i18n.t('receipt.reference')}: ${sale.reference}`);
             await ExpoBluetoothPrinter.printText(
-                `Date: ${new Date(sale.created_at).toLocaleString('fr-FR')}`,
+                `${i18n.t('receipt.date')}: ${new Date(sale.created_at).toLocaleString(dateLocale())}`,
             );
-            if (sale.user_name) await ExpoBluetoothPrinter.printText(`Vendeur: ${sale.user_name}`);
-            if (sale.customer_name) await ExpoBluetoothPrinter.printText(`Client: ${sale.customer_name}`);
+            if (sale.user_name) await ExpoBluetoothPrinter.printText(`${i18n.t('sales.seller')}: ${sale.user_name}`);
+            if (sale.customer_name) await ExpoBluetoothPrinter.printText(`${i18n.t('sales.customer')}: ${sale.customer_name}`);
             await ExpoBluetoothPrinter.printSeparator();
 
             for (const item of items) {
-                await ExpoBluetoothPrinter.printText(item.article_name ?? 'Article');
+                await ExpoBluetoothPrinter.printText(item.article_name ?? i18n.t('articles.badgeOne'));
                 await ExpoBluetoothPrinter.printText(
-                    `  ${item.quantity} ${item.quantity_type} x ${formatCurrency(item.unit_price)}`,
+                    `  ${item.quantity} ${i18n.t(`enums.stockUnit.${item.unit_code}`)} x ${formatCurrency(item.unit_price)}`,
                 );
                 await ExpoBluetoothPrinter.printLabelValue('', formatCurrency(item.subtotal));
             }
 
             await ExpoBluetoothPrinter.printSeparator();
-            await ExpoBluetoothPrinter.printLabelValue('Sous-total', formatCurrency(sale.subtotal));
+            await ExpoBluetoothPrinter.printLabelValue(i18n.t('sales.subtotal'), formatCurrency(sale.subtotal));
             if (sale.discount > 0) {
-                await ExpoBluetoothPrinter.printLabelValue('Remise', `-${formatCurrency(sale.discount)}`);
+                await ExpoBluetoothPrinter.printLabelValue(i18n.t('sales.discount'), `-${formatCurrency(sale.discount)}`);
             }
             await ExpoBluetoothPrinter.printSeparator();
-            await ExpoBluetoothPrinter.printLabelValue('TOTAL', formatCurrency(sale.total_amount));
-            await ExpoBluetoothPrinter.printLabelValue('Payé', formatCurrency(sale.amount_paid));
-            await ExpoBluetoothPrinter.printLabelValue('Rendu', formatCurrency(sale.change_amount));
+            await ExpoBluetoothPrinter.printLabelValue(i18n.t('sales.totalUpper'), formatCurrency(sale.total_amount));
+            await ExpoBluetoothPrinter.printLabelValue(i18n.t('sales.paid'), formatCurrency(sale.amount_paid));
+            await ExpoBluetoothPrinter.printLabelValue(i18n.t('sales.change'), formatCurrency(sale.change_amount));
             await ExpoBluetoothPrinter.skipLines(2);
-            await ExpoBluetoothPrinter.printText('Merci de votre visite !', 'center');
+            await ExpoBluetoothPrinter.printText(i18n.t('receipt.thanks'), 'center');
             await ExpoBluetoothPrinter.skipLines(2);
             await ExpoBluetoothPrinter.closePrinter();
             return { success: true };
         } catch (error) {
             return {
                 success: false,
-                error: error instanceof Error ? error.message : "Erreur lors de l'impression.",
+                error: error instanceof Error ? error.message : i18n.t('printer.printError'),
             };
         } finally {
             await this.disconnect();

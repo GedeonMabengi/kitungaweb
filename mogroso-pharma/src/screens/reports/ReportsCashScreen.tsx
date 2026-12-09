@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -26,6 +27,7 @@ const P = {
 const DEF = defaultRange();
 
 export default function ReportsCashScreen() {
+    const { t } = useTranslation();
     const { formatCurrency } = useOrganizationCurrency();
     const [start, setStart] = React.useState(DEF.start_date);
     const [end, setEnd] = React.useState(DEF.end_date);
@@ -50,31 +52,31 @@ export default function ReportsCashScreen() {
         <SafeAreaView style={styles.safe} edges={['bottom']}>
             <ScrollView contentContainerStyle={styles.content}>
                 <View style={styles.header}>
-                    <Badge variant="secondary">Rapports caisse</Badge>
-                    <Text style={styles.h1}>Flux et clôtures de caisse</Text>
+                    <Badge variant="secondary">{t('reports.cashBadge')}</Badge>
+                    <Text style={styles.h1}>{t('reports.cashTitle')}</Text>
                 </View>
 
                 <View style={{ gap: 8 }}>
-                    <Input value={start} onChangeText={setStart} placeholder="Du (YYYY-MM-DD)" autoCapitalize="none" />
-                    <Input value={end} onChangeText={setEnd} placeholder="Au (YYYY-MM-DD)" autoCapitalize="none" />
-                    <Button onPress={apply}>Actualiser</Button>
+                    <Input value={start} onChangeText={setStart} placeholder={t('common.fromDate')} autoCapitalize="none" />
+                    <Input value={end} onChangeText={setEnd} placeholder={t('common.toDate')} autoCapitalize="none" />
+                    <Button onPress={apply}>{t('common.refresh')}</Button>
                 </View>
 
                 <View style={styles.statsGrid}>
-                    <StatCard label="Ouverture" value={formatCurrency(totals.opening)} />
-                    <StatCard label="Entrées" value={formatCurrency(totals.inputs)} color={P.emerald} />
+                    <StatCard label={t('cash.opening')} value={formatCurrency(totals.opening)} />
+                    <StatCard label={t('cash.inputs')} value={formatCurrency(totals.inputs)} color={P.emerald} />
                 </View>
                 <View style={styles.statsGrid}>
-                    <StatCard label="Sorties" value={formatCurrency(totals.outputs)} color={P.rose} />
-                    <StatCard label="Écart cumulé" value={formatCurrency(totals.difference)} color={P.amber} />
+                    <StatCard label={t('cash.outputs')} value={formatCurrency(totals.outputs)} color={P.rose} />
+                    <StatCard label={t('reports.cumulativeDifference')} value={formatCurrency(totals.difference)} color={P.amber} />
                 </View>
 
                 <Card>
                     <CardContent>
-                        <Text style={styles.h2}>Historique des caisses</Text>
+                        <Text style={styles.h2}>{t('cash.historyTitle')}</Text>
                         <View style={{ gap: 8, marginTop: 12 }}>
                             {daily.length === 0 ? (
-                                <Empty text="Aucune caisse sur la période." />
+                                <Empty text={t('reports.noRegistersInPeriod')} />
                             ) : (
                                 daily.map((r) => <CashRow key={r.id} row={r} formatCurrency={formatCurrency} />)
                             )}
@@ -98,25 +100,26 @@ function StatCard({ label, value, color = P.fg }: { label: string; value: string
 }
 
 function CashRow({ row, formatCurrency }: { row: DailyCashSummary; formatCurrency: (n: number) => string }) {
+    const { t } = useTranslation();
     return (
         <View style={styles.cashRow}>
             <View style={styles.cashTop}>
                 <View style={{ flex: 1 }}>
                     <Text style={styles.cashTitle}>{row.date}</Text>
                     <Text style={styles.cashSub}>
-                        {row.user_name ?? 'Utilisateur'}
+                        {row.user_name ?? t('common.user')}
                     </Text>
                 </View>
                 <Badge variant={row.status === 'OPEN' ? 'default' : 'secondary'}>
-                    {row.status === 'OPEN' ? 'Ouverte' : 'Clôturée'}
+                    {row.status === 'OPEN' ? t('cash.open') : t('cash.closed')}
                 </Badge>
             </View>
             <View style={styles.cashCells}>
-                <Cell label="Ouv." value={formatCurrency(row.opening_balance)} />
-                <Cell label="Entrées" value={formatCurrency(row.total_input)} color={P.emerald} />
-                <Cell label="Sorties" value={formatCurrency(row.total_output)} color={P.rose} />
+                <Cell label={t('reports.openingShort')} value={formatCurrency(row.opening_balance)} />
+                <Cell label={t('cash.inputs')} value={formatCurrency(row.total_input)} color={P.emerald} />
+                <Cell label={t('cash.outputs')} value={formatCurrency(row.total_output)} color={P.rose} />
                 <Cell
-                    label="Écart"
+                    label={t('cash.difference')}
                     value={row.difference != null ? formatCurrency(row.difference) : '-'}
                 />
             </View>

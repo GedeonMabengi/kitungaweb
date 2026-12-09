@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 
 import ArticleForm from './ArticleForm';
 import { ArticlesRepo } from '../../data/repositories/articles.repo';
@@ -12,6 +13,7 @@ type Route = RouteProp<RootStackParamList, 'Articles.Edit'>;
 
 export default function ArticleEditScreen() {
     const route = useRoute<Route>();
+    const { t } = useTranslation();
     const { id } = route.params;
 
     const [article, setArticle] = React.useState<ArticleRow | null>(null);
@@ -29,7 +31,7 @@ export default function ArticleEditScreen() {
         return (
             <View style={styles.center}>
                 <ActivityIndicator size="large" />
-                <Text style={styles.text}>Chargement…</Text>
+                <Text style={styles.text}>{t('common.loading')}</Text>
             </View>
         );
     }
@@ -37,7 +39,7 @@ export default function ArticleEditScreen() {
     if (!article) {
         return (
             <View style={styles.center}>
-                <Text style={styles.text}>Article introuvable.</Text>
+                <Text style={styles.text}>{t('articles.notFound')}</Text>
             </View>
         );
     }

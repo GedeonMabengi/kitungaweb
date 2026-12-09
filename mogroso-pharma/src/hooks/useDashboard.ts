@@ -3,18 +3,20 @@ import { useCallback, useEffect, useState } from 'react';
 import {
     DashboardRepo,
     type DashboardStats,
-    type ExpiringArticle,
+    type ExpiringBatch,
     type OpenRegister,
     type RecentMovement,
     type RecentSale,
 } from '../data/repositories/dashboard.repo';
+import { SettingsRepo } from '../data/repositories/settings.repo';
 import { useOrganizationStore } from '../store/organization.store';
 
 export type DashboardData = {
     stats: DashboardStats;
     recentSales: RecentSale[];
     recentMovements: RecentMovement[];
-    expiringArticles: ExpiringArticle[];
+    expiringBatches: ExpiringBatch[];
+    expiryAlertDays: number;
     openRegister: OpenRegister;
 };
 
@@ -28,7 +30,8 @@ const EMPTY: DashboardData = {
     },
     recentSales: [],
     recentMovements: [],
-    expiringArticles: [],
+    expiringBatches: [],
+    expiryAlertDays: 0,
     openRegister: null,
 };
 
@@ -46,17 +49,18 @@ export function useDashboard() {
                 else setLoading(true);
                 setError(null);
 
+                const expiryAlertDays = await SettingsRepo.expiryAlertDays(orgId);
                 const [
                     stats,
                     recentSales,
                     recentMovements,
-                    expiringArticles,
+                    expiringBatches,
                     openRegister,
                 ] = await Promise.all([
                     DashboardRepo.stats(orgId),
                     DashboardRepo.recentSales(orgId, 5),
                     DashboardRepo.recentMovements(orgId, 5),
-                    DashboardRepo.expiringArticles(orgId, 30, 5),
+                    DashboardRepo.expiringBatches(orgId, expiryAlertDays, 5),
                     DashboardRepo.openRegister(orgId),
                 ]);
 
@@ -64,7 +68,8 @@ export function useDashboard() {
                     stats,
                     recentSales,
                     recentMovements,
-                    expiringArticles,
+                    expiringBatches,
+                    expiryAlertDays,
                     openRegister,
                 });
             } catch (e) {

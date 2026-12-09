@@ -2,6 +2,10 @@
 import * as React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChevronsUpDown } from 'lucide-react-native';
+import { useTranslation } from 'react-i18next';
+import { useNavigation } from '@react-navigation/native';
+
+import { setLanguage, type Language } from '../../i18n';
 
 import { useSessionStore } from '../../store/session.store';
 import { Avatar } from '../ui/Avatar';
@@ -16,7 +20,10 @@ const P = {
 
 export function NavUser() {
     const user = useSessionStore((s) => s.user);
+    const signOut = useSessionStore((s) => s.signOut);
+    const navigation = useNavigation<any>();
     const [open, setOpen] = React.useState(false);
+    const { t, i18n } = useTranslation();
 
     if (!user) return null;
 
@@ -33,7 +40,6 @@ export function NavUser() {
                     user={{
                         name: user.name ?? '',
                         email: user.email ?? '',
-                        avatar: user.avatar,
                     }}
                 />
                 <ChevronsUpDown size={16} color={P.muted} />
@@ -47,7 +53,6 @@ export function NavUser() {
                 <View style={styles.sheetHeader}>
                     <Avatar
                         name={user.name ?? ''}
-                        src={user.avatar}
                         size={40}
                     />
                     <View style={styles.sheetHeaderText}>
@@ -61,19 +66,60 @@ export function NavUser() {
                 </View>
 
                 <BottomSheetBody>
-                    <MenuItem label="Profil" onPress={() => setOpen(false)} />
-                    <MenuItem label="Paramètres" onPress={() => setOpen(false)} />
-                    <MenuItem label="Apparence" onPress={() => setOpen(false)} />
+                    <View style={styles.languageRow}>
+                        <Text style={styles.menuItemLabel}>{t('userMenu.language')}</Text>
+                        <View style={styles.languageChoices}>
+                            {LANGUAGES.map((lang) => {
+                                const active = i18n.language === lang.code;
+                                return (
+                                    <Pressable
+                                        key={lang.code}
+                                        onPress={() => setLanguage(lang.code)}
+                                        accessibilityRole="button"
+                                        accessibilityState={{ selected: active }}
+                                        style={[
+                                            styles.languageChip,
+                                            active && styles.languageChipActive,
+                                        ]}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.languageChipText,
+                                                active && styles.languageChipTextActive,
+                                            ]}
+                                        >
+                                            {lang.label}
+                                        </Text>
+                                    </Pressable>
+                                );
+                            })}
+                        </View>
+                    </View>
                     <MenuItem
-                        label="Déconnexion"
+                        label={t('userMenu.settings')}
+                        onPress={() => {
+                            setOpen(false);
+                            navigation.navigate('Settings.Profile');
+                        }}
+                    />
+                    <MenuItem
+                        label={t('userMenu.logout')}
                         danger
-                        onPress={() => setOpen(false)}
+                        onPress={() => {
+                            setOpen(false);
+                            signOut();
+                        }}
                     />
                 </BottomSheetBody>
             </BottomSheet>
         </>
     );
 }
+
+const LANGUAGES: { code: Language; label: string }[] = [
+    { code: 'fr', label: 'Français' },
+    { code: 'en', label: 'English' },
+];
 
 function MenuItem({
     label,
@@ -130,4 +176,22 @@ const styles = StyleSheet.create({
         borderRadius: 8,
     },
     menuItemLabel: { fontSize: 15, color: P.fg },
+    languageRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+    },
+    languageChoices: { flexDirection: 'row', gap: 8 },
+    languageChip: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: P.border,
+    },
+    languageChipActive: { backgroundColor: P.fg, borderColor: P.fg },
+    languageChipText: { fontSize: 13, color: P.fg },
+    languageChipTextActive: { color: '#FFFFFF', fontWeight: '600' },
 });

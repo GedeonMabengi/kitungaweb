@@ -10,6 +10,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import {
     Bluetooth,
     CheckCircle2,
@@ -38,6 +39,7 @@ const P = {
 };
 
 export default function PrinterScreen() {
+    const { t } = useTranslation();
     const { formatCurrency } = useOrganizationCurrency();
     const [devices, setDevices] = React.useState<DiscoveredPrinter[]>([]);
     const [scanning, setScanning] = React.useState(false);
@@ -60,7 +62,7 @@ export default function PrinterScreen() {
             setDevices(found);
         } catch (e) {
             console.error(e);
-            Alert.alert('Erreur', 'Impossible de scanner le Bluetooth.');
+            Alert.alert(t('common.error'), t('printer.scanFailed'));
         } finally {
             setScanning(false);
         }
@@ -71,23 +73,23 @@ export default function PrinterScreen() {
         if (ok) {
             await PrinterService.saveAddress(device.address, device.type);
             setSelected(device.address);
-            Alert.alert('Succès', `Imprimante « ${device.name} » enregistrée.`);
+            Alert.alert(t('common.success'), t('printer.saved', { name: device.name }));
         } else {
             Alert.alert(
-                'Erreur',
-                "Impossible de se connecter. Vérifie qu'elle est allumée et à portée.",
+                t('common.error'),
+                t('printer.connectFailedHint'),
             );
         }
     };
 
     const handleForget = async () => {
         Alert.alert(
-            'Oublier',
-            "Retirer l'imprimante enregistrée ?",
+            t('printer.forget'),
+            t('printer.forgetConfirm'),
             [
-                { text: 'Annuler', style: 'cancel' },
+                { text: t('common.cancel'), style: 'cancel' },
                 {
-                    text: 'Oui',
+                    text: t('common.yes'),
                     style: 'destructive',
                     onPress: async () => {
                         await PrinterService.saveAddress(null);
@@ -100,7 +102,7 @@ export default function PrinterScreen() {
 
     const handleTestPrint = async () => {
         if (!selected) {
-            Alert.alert('Aucune imprimante', 'Sélectionne d’abord une imprimante.');
+            Alert.alert(t('printer.noPrinter'), t('printer.selectFirst'));
             return;
         }
         setTesting(true);
@@ -111,7 +113,7 @@ export default function PrinterScreen() {
                     id: 0,
                     organization_id: 1,
                     user_id: 1,
-                    user_name: 'Testeur',
+                    user_name: t('printer.testUser'),
                     cash_register_id: 1,
                     reference: 'TEST-0001',
                     subtotal: 1000,
@@ -122,7 +124,7 @@ export default function PrinterScreen() {
                     payment_status: 'PAID',
                     amount_paid: 1000,
                     change_amount: 0,
-                    customer_name: 'Client test',
+                    customer_name: t('printer.testCustomer'),
                     customer_phone: null,
                     notes: null,
                     created_at: now,
@@ -135,30 +137,27 @@ export default function PrinterScreen() {
                         organization_id: 1,
                         sale_id: 0,
                         article_id: 0,
-                        article_name: 'Article test',
-                        article_sku: null,
-                        article_units_per_pack: null,
+                        article_name: t('printer.testArticle'),
+                        unit_code: 'BOX',
                         quantity: 1,
-                        quantity_type: 'UNIT',
+                        base_quantity: 1,
                         unit_price: 1000,
-                        discount: 0,
                         subtotal: 1000,
                         created_at: now,
-                        updated_at: now,
                     },
                 ],
-                'Ma Boutique',
+                t('pos.defaultShopName'),
                 formatCurrency,
             );
             if (result.success) {
-                Alert.alert('OK', 'Test d’impression envoyé.');
+                Alert.alert(t('common.ok'), t('printer.testSent'));
             } else {
-                Alert.alert('Erreur', result.error ?? 'Impression échouée.');
+                Alert.alert(t('common.error'), result.error ?? t('printer.printFailed'));
             }
         } catch (e) {
             Alert.alert(
-                'Erreur',
-                e instanceof Error ? e.message : 'Erreur lors du test.',
+                t('common.error'),
+                e instanceof Error ? e.message : t('printer.testError'),
             );
         } finally {
             setTesting(false);
@@ -174,10 +173,10 @@ export default function PrinterScreen() {
                 ListHeaderComponent={
                     <View style={{ gap: 16 }}>
                         <View style={styles.header}>
-                            <Badge variant="secondary">Imprimante</Badge>
-                            <Text style={styles.h1}>Imprimante thermique</Text>
+                            <Badge variant="secondary">{t('nav.printer')}</Badge>
+                            <Text style={styles.h1}>{t('printer.title')}</Text>
                             <Text style={styles.subtitle}>
-                                Sélectionne et teste ton imprimante Bluetooth ESC/POS.
+                                {t('printer.subtitle')}
                             </Text>
                         </View>
 
@@ -186,7 +185,7 @@ export default function PrinterScreen() {
                                 <CheckCircle2 size={18} color={P.emerald} />
                                 <View style={{ flex: 1 }}>
                                     <Text style={styles.selectedText}>
-                                        Imprimante enregistrée
+                                        {t('printer.savedPrinter')}
                                     </Text>
                                     <Text style={styles.selectedAddr}>
                                         {selected}
@@ -202,7 +201,7 @@ export default function PrinterScreen() {
                         ) : (
                             <View style={styles.noPrinterBox}>
                                 <Text style={styles.muted}>
-                                    Aucune imprimante configurée.
+                                    {t('printer.noneConfigured')}
                                 </Text>
                             </View>
                         )}
@@ -215,7 +214,7 @@ export default function PrinterScreen() {
                                 leftIcon={<RefreshCw size={16} color="#18181B" />}
                                 style={{ flex: 1 }}
                             >
-                                Scanner
+                                {t('printer.scan')}
                             </Button>
                             <Button
                                 onPress={handleTestPrint}
@@ -223,12 +222,12 @@ export default function PrinterScreen() {
                                 leftIcon={<Printer size={16} color="#FAFAFA" />}
                                 style={{ flex: 1 }}
                             >
-                                Tester
+                                {t('printer.test')}
                             </Button>
                         </View>
 
                         <Text style={styles.listTitle}>
-                            Imprimantes détectées ({devices.length})
+                            {t('printer.detected', { n: devices.length })}
                         </Text>
                     </View>
                 }
@@ -259,13 +258,13 @@ export default function PrinterScreen() {
                     scanning ? (
                         <View style={styles.emptyBox}>
                             <ActivityIndicator />
-                            <Text style={styles.muted}>Recherche en cours…</Text>
+                            <Text style={styles.muted}>{t('printer.searching')}</Text>
                         </View>
                     ) : (
                         <View style={styles.emptyBox}>
                             <Text style={styles.muted}>
                                 {devices.length === 0
-                                    ? 'Appuie sur « Scanner » pour détecter les imprimantes autour de toi.'
+                                    ? t('printer.scanHint')
                                     : ''}
                             </Text>
                         </View>

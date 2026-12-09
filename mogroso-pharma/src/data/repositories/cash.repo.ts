@@ -1,5 +1,6 @@
 // src/data/repositories/cash.repo.ts
 import { getDb } from '../db/client';
+import i18n from '../../i18n';
 import type {
     CashFilters,
     CashInput,
@@ -58,7 +59,7 @@ async open(input: {
     const existingOpen = await this.findOpen(input.organization_id);
     if (existingOpen) {
         throw new Error(
-            `Une caisse est déjà ouverte (${existingOpen.date}).`,
+            i18n.t('errors.registerAlreadyOpen', { date: existingOpen.date }),
         );
     }
 
@@ -132,8 +133,8 @@ async open(input: {
             [input.registerId],
         );
 
-        if (!reg) throw new Error('Caisse introuvable.');
-        if (reg.status === 'CLOSED') throw new Error('Cette caisse est déjà clôturée.');
+        if (!reg) throw new Error(i18n.t('cash.notFound'));
+        if (reg.status === 'CLOSED') throw new Error(i18n.t('errors.registerAlreadyClosed'));
 
         const expected =
             Number(reg.opening_balance) +

@@ -1,4 +1,6 @@
 // src/data/types/reports.ts
+import type { StockUnitCode } from './article';
+
 export type ReportsFilters = {
     start_date?: string; // YYYY-MM-DD
     end_date?: string;
@@ -25,7 +27,9 @@ export type SalesByUser = {
 export type TopArticle = {
     id: number;
     name: string;
+    /** Quantité vendue en unités de base */
     total_quantity: number;
+    base_unit_code: StockUnitCode | null;
     total_revenue: number;
 };
 
@@ -66,21 +70,27 @@ export type StockTotals = {
 export type LowStockArticle = {
     id: number;
     name: string;
+    /** Stock vendable en unités de base */
     current_stock: number;
     alert_threshold: number;
+    base_unit_code: StockUnitCode | null;
 };
 
-export type ExpiringArticle = {
-    id: number;
+/** Lot en stock proche de l'expiration (ou déjà expiré). */
+export type ExpiringBatch = {
+    batch_id: number;
+    article_id: number;
     name: string;
-    expiration_date: string | null;
-    current_stock: number;
+    batch_number: string | null;
+    expiration_date: string;
+    /** Quantité du lot en unités de base */
+    quantity: number;
+    base_unit_code: StockUnitCode | null;
 };
 
 export type MovementSummary = {
     movement_type: string;
     count: number;
-    total_quantity: number;
 };
 
 export type RecentMovementRow = {
@@ -88,6 +98,7 @@ export type RecentMovementRow = {
     article_name: string | null;
     user_name: string | null;
     movement_type: string;
+    unit_code: StockUnitCode;
     quantity: number;
     created_at: string;
 };

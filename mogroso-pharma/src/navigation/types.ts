@@ -22,6 +22,7 @@ export type RootStackParamList = {
     'Stock.MovementCreate': undefined;
 
     // Caisse
+    'Cash.List': undefined;
     'Cash.Show': { id: number };
 
     // Ventes

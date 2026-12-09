@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 
 import UserForm from './UserForm';
 import { UsersRepo } from '../../../data/repositories/users.repo';
@@ -12,6 +13,7 @@ type Route = RouteProp<RootStackParamList, 'Admin.Users.Edit'>;
 
 export default function UserEditScreen() {
     const { id } = useRoute<Route>().params;
+    const { t } = useTranslation();
     const [user, setUser] = React.useState<UserWithRoles | null>(null);
     const [loading, setLoading] = React.useState(true);
 
@@ -34,7 +36,7 @@ export default function UserEditScreen() {
     if (!user) {
         return (
             <View style={styles.center}>
-                <Text style={styles.text}>Utilisateur introuvable.</Text>
+                <Text style={styles.text}>{t('users.notFound')}</Text>
             </View>
         );
     }

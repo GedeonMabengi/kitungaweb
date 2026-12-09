@@ -3,6 +3,7 @@ import * as React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from '../../../components/layout/KeyboardAwareScrollView';
 import { useNavigation } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { Button } from '../../../components/ui/Button';
@@ -13,6 +14,7 @@ import { FormField } from '../../../components/forms/FormField';
 import AlertError from '../../../components/forms/AlertError';
 import { useForm } from '../../../hooks/useForm';
 import { UsersRepo } from '../../../data/repositories/users.repo';
+import { MIN_PASSWORD_LENGTH } from '../../../lib/password';
 import { useOrganizationStore } from '../../../store/organization.store';
 import {
     AVAILABLE_ROLES,
@@ -41,6 +43,7 @@ export default function UserForm({
 }) {
     const navigation = useNavigation<Nav>();
     const isEditing = mode === 'edit';
+    const { t } = useTranslation();
     const orgId = useOrganizationStore((s) => s.organization?.id ?? null);
 
     const [globalErrors, setGlobalErrors] = React.useState<string[]>([]);
@@ -57,21 +60,21 @@ export default function UserForm({
 
     const validate = (): boolean => {
         const e: typeof form.errors = {};
-        if (!form.data.name.trim()) e.name = 'Le nom est obligatoire.';
-        if (!form.data.email.trim()) e.email = 'L’email est obligatoire.';
+        if (!form.data.name.trim()) e.name = t('validation.nameRequired');
+        if (!form.data.email.trim()) e.email = t('validation.emailRequired');
         else if (!/^\S+@\S+\.\S+$/.test(form.data.email))
-            e.email = 'Format d’email invalide.';
+            e.email = t('validation.emailInvalid');
         if (!isEditing && !form.data.password)
-            e.password = 'Le mot de passe est obligatoire.';
-        if (form.data.password && form.data.password.length < 6)
-            e.password = 'Le mot de passe doit faire au moins 6 caractères.';
+            e.password = t('validation.passwordRequired');
+        if (form.data.password && form.data.password.length < MIN_PASSWORD_LENGTH)
+            e.password = t('validation.passwordTooShort', { n: MIN_PASSWORD_LENGTH });
         if (
             form.data.password &&
             form.data.password !== form.data.password_confirmation
         ) {
-            e.password_confirmation = 'Les mots de passe ne correspondent pas.';
+            e.password_confirmation = t('validation.passwordMismatch');
         }
-        if (!form.data.role) e.role = 'Le rôle est obligatoire.';
+        if (!form.data.role) e.role = t('validation.roleRequired');
         form.setErrors(e);
         return Object.keys(e).length === 0;
     };
@@ -105,7 +108,7 @@ export default function UserForm({
             navigation.goBack();
         } catch (e) {
             setGlobalErrors([
-                e instanceof Error ? e.message : 'Erreur lors de l’enregistrement.',
+                e instanceof Error ? e.message : t('common.saveError'),
             ]);
         } finally {
             form.setProcessing(false);
@@ -115,23 +118,23 @@ export default function UserForm({
     return (
         <KeyboardAwareScrollView contentContainerStyle={styles.content}>
             {globalErrors.length > 0 ? (
-                <AlertError errors={globalErrors} title="Erreur" />
+                <AlertError errors={globalErrors} title={t('common.error')} />
             ) : null}
 
-            <FormField label="Nom" error={form.errors.name}>
+            <FormField label={t('common.name')} error={form.errors.name}>
                 <Input
                     value={form.data.name}
                     onChangeText={(v) => form.setData('name', v)}
-                    placeholder="Nom complet"
+                    placeholder={t('users.fullName')}
                     invalid={!!form.errors.name}
                 />
             </FormField>
 
-            <FormField label="Email" error={form.errors.email}>
+            <FormField label={t('common.email')} error={form.errors.email}>
                 <Input
                     value={form.data.email}
                     onChangeText={(v) => form.setData('email', v)}
-                    placeholder="utilisateur@exemple.com"
+                    placeholder={t('users.emailPlaceholder')}
                     keyboardType="email-address"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -139,7 +142,7 @@ export default function UserForm({
                 />
             </FormField>
 
-            <FormField label="Téléphone" error={form.errors.phone}>
+            <FormField label={t('common.phone')} error={form.errors.phone}>
                 <Input
                     value={form.data.phone}
                     onChangeText={(v) => form.setData('phone', v)}
@@ -148,27 +151,27 @@ export default function UserForm({
                 />
             </FormField>
 
-            <FormField label="Rôle" error={form.errors.role}>
+            <FormField label={t('users.role')} error={form.errors.role}>
                 <Select
                     value={form.data.role}
                     onValueChange={(v) => form.setData('role', v)}
-                    placeholder="Choisir un rôle"
-                    title="Rôle"
+                    placeholder={t('users.chooseRole')}
+                    title={t('users.role')}
                     options={AVAILABLE_ROLES.map((r) => ({
-                        label: r.label,
-                        value: r.name,
+                        label: t(`enums.role.${r}`),
+                        value: r,
                     }))}
                 />
             </FormField>
 
             <FormField
-                label={isEditing ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe'}
+                label={isEditing ? t('users.newPasswordOptional') : t('users.password')}
                 error={form.errors.password}
             >
                 <Input
                     value={form.data.password}
                     onChangeText={(v) => form.setData('password', v)}
-                    placeholder={isEditing ? 'Laisser vide pour ne pas changer' : '••••••'}
+                    placeholder={isEditing ? t('users.leaveEmpty') : '••••••'}
                     secureTextEntry
                     autoCapitalize="none"
                     invalid={!!form.errors.password}
@@ -176,7 +179,7 @@ export default function UserForm({
             </FormField>
 
             <FormField
-                label="Confirmation mot de passe"
+                label={t('users.passwordConfirmation')}
                 error={form.errors.password_confirmation}
             >
                 <Input
@@ -193,7 +196,7 @@ export default function UserForm({
                 <Checkbox
                     checked={form.data.is_active}
                     onCheckedChange={(v) => form.setData('is_active', v)}
-                    label="Utilisateur actif"
+                    label={t('users.isActive')}
                 />
             </View>
 
@@ -203,14 +206,14 @@ export default function UserForm({
                     onPress={() => navigation.goBack()}
                     style={{ flex: 1 }}
                 >
-                    Annuler
+                    {t('common.cancel')}
                 </Button>
                 <Button
                     onPress={submit}
                     loading={form.processing}
                     style={{ flex: 1 }}
                 >
-                    {isEditing ? 'Mettre à jour' : 'Créer l’utilisateur'}
+                    {isEditing ? t('common.update') : t('users.create')}
                 </Button>
             </View>
         </KeyboardAwareScrollView>

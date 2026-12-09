@@ -4,7 +4,7 @@ import {
     defaultRange,
     type CashTotals,
     type DailyCashSummary,
-    type ExpiringArticle,
+    type ExpiringBatch,
     type LowStockArticle,
     type MovementSummary,
     type RecentMovementRow,
@@ -17,6 +17,7 @@ import {
     type TopArticle,
 } from '../data/types/reports';
 import { ReportsRepo } from '../data/repositories/reports.repo';
+import { SettingsRepo } from '../data/repositories/settings.repo';
 import { useOrganizationStore } from '../store/organization.store';
 
 const DEF = defaultRange();
@@ -127,20 +128,23 @@ export function useStockReport(initial: ReportsFilters = {}) {
         expiredCount: 0,
     });
     const [lowStock, setLowStock] = useState<LowStockArticle[]>([]);
-    const [expiring, setExpiring] = useState<ExpiringArticle[]>([]);
-    const [expired, setExpired] = useState<ExpiringArticle[]>([]);
+    const [expiring, setExpiring] = useState<ExpiringBatch[]>([]);
+    const [expired, setExpired] = useState<ExpiringBatch[]>([]);
     const [summary, setSummary] = useState<MovementSummary[]>([]);
     const [recent, setRecent] = useState<RecentMovementRow[]>([]);
+    const [alertDays, setAlertDays] = useState(0);
     const [loading, setLoading] = useState(true);
 
     const load = useCallback(async () => {
         try {
             setLoading(true);
+            const days = await SettingsRepo.expiryAlertDays(orgId);
+            setAlertDays(days);
             const [t, l, e, ex, s, r] = await Promise.all([
-                ReportsRepo.stockTotals(orgId),
+                ReportsRepo.stockTotals(orgId, days),
                 ReportsRepo.lowStockArticles(orgId, 20),
-                ReportsRepo.expiringSoon(orgId, 30, 20),
-                ReportsRepo.expiredArticles(orgId, 20),
+                ReportsRepo.expiringBatches(orgId, { days, expired: false, limit: 20 }),
+                ReportsRepo.expiringBatches(orgId, { days, expired: true, limit: 20 }),
                 ReportsRepo.movementsSummary(orgId, filters, DEF),
                 ReportsRepo.recentMovements(orgId, filters, DEF, 10),
             ]);
@@ -166,6 +170,7 @@ export function useStockReport(initial: ReportsFilters = {}) {
         expired,
         summary,
         recent,
+        alertDays,
         loading,
         filters,
         setFilters,

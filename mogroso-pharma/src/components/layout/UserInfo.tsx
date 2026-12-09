@@ -2,7 +2,6 @@
 import * as React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { User } from '../../types/auth';
 import { Avatar } from '../ui/Avatar';
 
 export function getInitials(name?: string | null): string {
@@ -14,7 +13,7 @@ export function getInitials(name?: string | null): string {
 }
 
 export type UserInfoProps = {
-    user: Pick<User, 'name' | 'email' | 'avatar'>;
+    user: { name: string; email: string };
     showEmail?: boolean;
     avatarSize?: number;
 };
@@ -26,7 +25,7 @@ export function UserInfo({
 }: UserInfoProps) {
     return (
         <View style={styles.row}>
-            <Avatar name={user.name} src={user.avatar} size={avatarSize} />
+            <Avatar name={user.name} size={avatarSize} />
             <View style={styles.text}>
                 <Text style={styles.name} numberOfLines={1}>
                     {user.name}

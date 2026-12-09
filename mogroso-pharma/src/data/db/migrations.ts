@@ -4,52 +4,59 @@
  * Chaque entrée = une version.
  * L'index + 1 = numéro de version.
  * On n'édite JAMAIS une migration déjà livrée : on en ajoute une nouvelle.
+ *
+ * Toutes les quantités de stock sont stockées dans l'unité de base de l'article
+ * (sa plus petite forme de vente, ex. le comprimé).
  */
 export const MIGRATIONS: string[] = [
     // ---------------------------------------------------------------
-    // v1 — Schéma initial (aligné sur Laravel, adapté SQLite offline)
+    // v1 — Schéma pharmacie
     // ---------------------------------------------------------------
     `
     -- =========================
-    -- ORGANIZATIONS
+    -- ORGANIZATIONS (la pharmacie)
     -- =========================
     CREATE TABLE organizations (
         id              INTEGER PRIMARY KEY AUTOINCREMENT,
         name            TEXT    NOT NULL,
-        slug            TEXT    NOT NULL UNIQUE,
         owner_user_id   INTEGER,
-        billing_email   TEXT,
         phone           TEXT,
-        country_code    TEXT,
+        address         TEXT,
         currency        TEXT    NOT NULL DEFAULT 'CDF',
-        base_currency   TEXT    NOT NULL DEFAULT 'CDF',
-        exchange_rate   REAL    NOT NULL DEFAULT 1,
-        status          TEXT    NOT NULL DEFAULT 'active',
-        trial_ends_at   TEXT,
         created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+        updated_at      TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- =========================
+    -- SETTINGS (clé / valeur par pharmacie)
+    -- =========================
+    CREATE TABLE settings (
+        organization_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+        key             TEXT    NOT NULL,
+        value           TEXT    NOT NULL,
         updated_at      TEXT    NOT NULL DEFAULT (datetime('now')),
-        deleted_at      TEXT
+        PRIMARY KEY (organization_id, key)
     );
 
     -- =========================
     -- USERS
     -- =========================
     CREATE TABLE users (
-        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-        organization_id     INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
-        name                TEXT    NOT NULL,
-        email               TEXT    NOT NULL UNIQUE,
-        email_verified_at   TEXT,
-        password            TEXT,
-        phone               TEXT,
-        avatar              TEXT,
-        is_active           INTEGER NOT NULL DEFAULT 1,
-        last_login_at       TEXT,
-        two_factor_enabled  INTEGER NOT NULL DEFAULT 0,
-        roles               TEXT,   -- JSON array : ["admin","vendeur"]
-        permissions         TEXT,   -- JSON array : ["articles.view", ...]
-        created_at          TEXT    NOT NULL DEFAULT (datetime('now')),
-        updated_at          TEXT    NOT NULL DEFAULT (datetime('now'))
+        id                      INTEGER PRIMARY KEY AUTOINCREMENT,
+        organization_id         INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
+        name                    TEXT    NOT NULL,
+        email                   TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+        phone                   TEXT,
+        password_hash           TEXT,
+        pin_hash                TEXT,
+        is_active               INTEGER NOT NULL DEFAULT 1,
+        failed_login_attempts   INTEGER NOT NULL DEFAULT 0,
+        locked_until            TEXT,
+        last_login_at           TEXT,
+        roles                   TEXT,   -- JSON array : ["admin"]
+        permissions             TEXT,   -- JSON array : ["articles.view", ...]
+        created_at              TEXT    NOT NULL DEFAULT (datetime('now')),
+        updated_at              TEXT    NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX idx_users_org ON users(organization_id);
 
@@ -62,7 +69,6 @@ export const MIGRATIONS: string[] = [
         name            TEXT    NOT NULL,
         slug            TEXT    NOT NULL,
         description     TEXT,
-        image           TEXT,
         is_active       INTEGER NOT NULL DEFAULT 1,
         created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
         updated_at      TEXT    NOT NULL DEFAULT (datetime('now')),
@@ -72,67 +78,69 @@ export const MIGRATIONS: string[] = [
     CREATE INDEX idx_categories_org_active ON categories(organization_id, is_active);
 
     -- =========================
-    -- ARTICLES
+    -- ARTICLES (produits pharmaceutiques)
     -- =========================
     CREATE TABLE articles (
         id                  INTEGER PRIMARY KEY AUTOINCREMENT,
         organization_id     INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
         category_id         INTEGER REFERENCES categories(id) ON DELETE SET NULL,
         name                TEXT    NOT NULL,
-        slug                TEXT    NOT NULL,
-        sku                 TEXT,
         barcode             TEXT,
         description         TEXT,
-        price               REAL    NOT NULL DEFAULT 0,
-        cost_price          REAL,
-        unit_type           TEXT    NOT NULL DEFAULT 'UNIT'
-                                    CHECK (unit_type IN ('PACK','UNIT')),
-        units_per_pack      INTEGER,
-        unit_price          REAL,
-        initial_quantity    INTEGER NOT NULL DEFAULT 0,
-        current_stock       INTEGER NOT NULL DEFAULT 0,
-        alert_threshold     INTEGER NOT NULL DEFAULT 10,
-        expiration_date     TEXT,
-        image               TEXT,
+        cost_price          REAL,               -- prix d'achat par unité de base
+        alert_threshold     INTEGER,            -- en unités de base
         is_active           INTEGER NOT NULL DEFAULT 1,
-        allow_unit_sale     INTEGER NOT NULL DEFAULT 1,
         created_at          TEXT    NOT NULL DEFAULT (datetime('now')),
         updated_at          TEXT    NOT NULL DEFAULT (datetime('now')),
-        deleted_at          TEXT,
-        UNIQUE (organization_id, slug)
+        deleted_at          TEXT
     );
-    CREATE INDEX idx_articles_org           ON articles(organization_id);
-    CREATE INDEX idx_articles_category      ON articles(category_id);
-    CREATE INDEX idx_articles_name          ON articles(name);
-    CREATE INDEX idx_articles_sku           ON articles(sku);
-    CREATE INDEX idx_articles_barcode       ON articles(barcode);
-    CREATE INDEX idx_articles_stock         ON articles(current_stock);
-    CREATE INDEX idx_articles_expiration    ON articles(expiration_date);
+    CREATE INDEX idx_articles_org      ON articles(organization_id);
+    CREATE INDEX idx_articles_category ON articles(category_id);
+    CREATE INDEX idx_articles_name     ON articles(name);
+    CREATE INDEX idx_articles_barcode  ON articles(barcode);
 
     -- =========================
-    -- STOCK MOVEMENTS
+    -- ARTICLE UNITS (types de stock vendables)
     -- =========================
-    CREATE TABLE stock_movements (
+    CREATE TABLE article_units (
         id              INTEGER PRIMARY KEY AUTOINCREMENT,
-        organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
         article_id      INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
-        user_id         INTEGER NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
-        movement_type   TEXT    NOT NULL
-                                CHECK (movement_type IN ('IN','OUT','ADJUSTMENT','SALE','RETURN')),
-        quantity        INTEGER NOT NULL,
-        quantity_type   TEXT    NOT NULL DEFAULT 'UNIT'
-                                CHECK (quantity_type IN ('PACK','UNIT')),
-        stock_before    INTEGER NOT NULL,
-        stock_after     INTEGER NOT NULL,
-        reason          TEXT,
-        reference       TEXT,
-        notes           TEXT,
+        unit_code       TEXT    NOT NULL,
+        base_quantity   INTEGER NOT NULL CHECK (base_quantity >= 1),
+        price           REAL    NOT NULL CHECK (price >= 0),
         created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
-        updated_at      TEXT    NOT NULL DEFAULT (datetime('now'))
+        updated_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (article_id, unit_code)
     );
-    CREATE INDEX idx_stock_mvt_article   ON stock_movements(article_id, created_at);
-    CREATE INDEX idx_stock_mvt_type      ON stock_movements(movement_type);
-    CREATE INDEX idx_stock_mvt_reference ON stock_movements(reference);
+
+    -- =========================
+    -- ARTICLE BATCHES (lots avec date d'expiration)
+    -- =========================
+    CREATE TABLE article_batches (
+        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+        organization_id     INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
+        article_id          INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+        batch_number        TEXT,
+        expiration_date     TEXT    NOT NULL,   -- YYYY-MM-DD
+        initial_quantity    INTEGER NOT NULL CHECK (initial_quantity >= 0),
+        quantity            INTEGER NOT NULL CHECK (quantity >= 0),
+        received_at         TEXT    NOT NULL DEFAULT (datetime('now')),
+        created_at          TEXT    NOT NULL DEFAULT (datetime('now')),
+        updated_at          TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX idx_batches_article_expiry ON article_batches(article_id, expiration_date);
+    CREATE INDEX idx_batches_expiry         ON article_batches(expiration_date);
+
+    -- Stock agrégé par article (total, vendable = non périmé, prochaine expiration)
+    CREATE VIEW article_stock AS
+    SELECT
+        a.id AS article_id,
+        COALESCE(SUM(b.quantity), 0) AS current_stock,
+        COALESCE(SUM(CASE WHEN date(b.expiration_date) >= date('now') THEN b.quantity ELSE 0 END), 0) AS sellable_stock,
+        MIN(CASE WHEN b.quantity > 0 THEN b.expiration_date END) AS next_expiration_date
+    FROM articles a
+    LEFT JOIN article_batches b ON b.article_id = a.id
+    GROUP BY a.id;
 
     -- =========================
     -- CASH REGISTERS
@@ -186,30 +194,61 @@ export const MIGRATIONS: string[] = [
         updated_at          TEXT    NOT NULL DEFAULT (datetime('now')),
         deleted_at          TEXT
     );
-    CREATE INDEX idx_sales_user_date    ON sales(user_id, created_at);
-    CREATE INDEX idx_sales_reference    ON sales(reference);
-    CREATE INDEX idx_sales_status       ON sales(payment_status);
-    CREATE INDEX idx_sales_org_date     ON sales(organization_id, created_at);
+    CREATE INDEX idx_sales_user_date ON sales(user_id, created_at);
+    CREATE INDEX idx_sales_status    ON sales(payment_status);
+    CREATE INDEX idx_sales_org_date  ON sales(organization_id, created_at);
 
     -- =========================
-    -- SALE ITEMS
+    -- SALE ITEMS (une ligne = un article vendu dans une forme donnée)
     -- =========================
     CREATE TABLE sale_items (
         id              INTEGER PRIMARY KEY AUTOINCREMENT,
         organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
         sale_id         INTEGER NOT NULL REFERENCES sales(id)    ON DELETE CASCADE,
         article_id      INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
-        quantity        INTEGER NOT NULL,
-        quantity_type   TEXT    NOT NULL DEFAULT 'UNIT'
-                                CHECK (quantity_type IN ('PACK','UNIT')),
+        unit_code       TEXT    NOT NULL,
+        quantity        INTEGER NOT NULL CHECK (quantity > 0),
+        base_quantity   INTEGER NOT NULL CHECK (base_quantity >= 1), -- contenance de la forme au moment de la vente
         unit_price      REAL    NOT NULL,
-        discount        REAL    NOT NULL DEFAULT 0,
         subtotal        REAL    NOT NULL,
-        created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
-        updated_at      TEXT    NOT NULL DEFAULT (datetime('now'))
+        created_at      TEXT    NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX idx_sale_items_sale    ON sale_items(sale_id);
     CREATE INDEX idx_sale_items_article ON sale_items(article_id);
+
+    -- =========================
+    -- STOCK MOVEMENTS
+    -- =========================
+    CREATE TABLE stock_movements (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
+        article_id      INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+        user_id         INTEGER NOT NULL REFERENCES users(id)    ON DELETE CASCADE,
+        sale_item_id    INTEGER REFERENCES sale_items(id) ON DELETE SET NULL,
+        movement_type   TEXT    NOT NULL
+                                CHECK (movement_type IN ('IN','OUT','ADJUSTMENT','SALE','RETURN')),
+        unit_code       TEXT    NOT NULL,       -- forme saisie par l'utilisateur
+        quantity        INTEGER NOT NULL,       -- quantité dans cette forme
+        base_quantity   INTEGER NOT NULL,       -- variation en unités de base (signée)
+        stock_before    INTEGER NOT NULL,       -- en unités de base
+        stock_after     INTEGER NOT NULL,       -- en unités de base
+        reason          TEXT,
+        reference       TEXT,
+        notes           TEXT,
+        created_at      TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX idx_stock_mvt_article   ON stock_movements(article_id, created_at);
+    CREATE INDEX idx_stock_mvt_type      ON stock_movements(movement_type);
+    CREATE INDEX idx_stock_mvt_sale_item ON stock_movements(sale_item_id);
+
+    -- Répartition d'un mouvement entre les lots (quantité signée, en unités de base)
+    CREATE TABLE stock_movement_batches (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        movement_id     INTEGER NOT NULL REFERENCES stock_movements(id) ON DELETE CASCADE,
+        batch_id        INTEGER NOT NULL REFERENCES article_batches(id) ON DELETE CASCADE,
+        quantity        INTEGER NOT NULL
+    );
+    CREATE INDEX idx_mvt_batches_movement ON stock_movement_batches(movement_id);
 
     -- =========================
     -- CASH INPUTS
@@ -249,10 +288,10 @@ export const MIGRATIONS: string[] = [
     CREATE INDEX idx_cash_outputs_reg ON cash_outputs(cash_register_id, created_at);
 
     -- =========================
-    -- COMPTEUR DE RÉFÉRENCE (factures, bons, etc.)
+    -- COMPTEUR DE RÉFÉRENCE (factures)
     -- =========================
     CREATE TABLE sequences (
-        key         TEXT    PRIMARY KEY,   -- ex: 'sale', 'stock_movement'
+        key         TEXT    PRIMARY KEY,
         last_value  INTEGER NOT NULL DEFAULT 0,
         updated_at  TEXT    NOT NULL DEFAULT (datetime('now'))
     );

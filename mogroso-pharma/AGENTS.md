@@ -25,9 +25,11 @@ Run lint and typecheck before declaring any task done.
 
 ## Navigation & Routing
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+- This app uses **React Navigation** (native stack + drawer), not Expo Router. Navigators live in `src/navigation/`, route names and params in `src/navigation/routes.ts` and `src/navigation/types.ts`, screens in `src/screens/`.
+- Stock model: every quantity in the database is in the article's base unit (its smallest selling form, `article_units.base_quantity = 1`). Stock lives in `article_batches` (one expiry date per batch); never store a stock total on `articles`, read the `article_stock` view. Sales consume non-expired batches first-expired-first-out (`src/data/repositories/batches.ts`).
+- Data check: `npm run check:data` runs the real schema and repositories on `node:sqlite`. Run it after touching migrations or repositories.
+- Native commands on this Windows machine: `npx` fails through cmd because the system PATH is too long. Use `node node_modules/expo/bin/cli …` and `node node_modules/typescript/bin/tsc …`.
+- All user-facing text goes through i18next: `const { t } = useTranslation()` and keys in `src/i18n/locales/fr.json` / `en.json`. Add every new key to both files.
 
 ## Building with EAS
 

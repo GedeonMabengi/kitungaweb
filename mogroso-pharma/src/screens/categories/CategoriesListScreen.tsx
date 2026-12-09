@@ -15,6 +15,7 @@ import {
     useNavigation,
 } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { FolderOpen, Pencil, Plus, Trash2 } from 'lucide-react-native';
 
 import { Badge } from '../../components/ui/Badge';
@@ -45,6 +46,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export default function CategoriesListScreen() {
     const navigation = useNavigation<Nav>();
+    const { t } = useTranslation();
     const { hasPermission } = useAuthorization();
     const canCreate = hasPermission('categories.create');
     const canEdit = hasPermission('categories.edit');
@@ -60,10 +62,10 @@ export default function CategoriesListScreen() {
 
     // Debounce
     React.useEffect(() => {
-        const t = setTimeout(() => {
+        const timer = setTimeout(() => {
             setFilters({ search, status });
         }, 250);
-        return () => clearTimeout(t);
+        return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search, status]);
 
@@ -79,18 +81,18 @@ export default function CategoriesListScreen() {
             const count = await CategoriesRepo.articlesCount(category.id);
             if (count > 0) {
                 Alert.alert(
-                    'Impossible',
-                    `Cette catégorie contient ${count} article(s). Réaffecte-les d’abord.`,
+                    t('common.impossible'),
+                    t('categories.hasArticles', { n: count }),
                 );
                 return;
             }
             Alert.alert(
-                'Supprimer la catégorie',
-                `Voulez-vous vraiment supprimer « ${category.name} » ?`,
+                t('categories.deleteTitle'),
+                t('categories.deleteConfirm', { name: category.name }),
                 [
-                    { text: 'Annuler', style: 'cancel' },
+                    { text: t('common.cancel'), style: 'cancel' },
                     {
-                        text: 'Supprimer',
+                        text: t('common.delete'),
                         style: 'destructive',
                         onPress: async () => {
                             await CategoriesRepo.softDelete(category.id);
@@ -115,17 +117,17 @@ export default function CategoriesListScreen() {
                 ListHeaderComponent={
                     <View style={{ gap: 16 }}>
                         <View style={styles.header}>
-                            <Badge variant="secondary">Catégories</Badge>
+                            <Badge variant="secondary">{t('nav.categories')}</Badge>
                             <Text style={styles.h1}>
-                                Pilotage du catalogue par famille
+                                {t('categories.title')}
                             </Text>
                             <Text style={styles.subtitle}>
-                                Consulte les catégories actives et leur volume d’articles.
+                                {t('categories.subtitle')}
                             </Text>
                         </View>
 
                         <Input
-                            placeholder="Rechercher une catégorie…"
+                            placeholder={t('categories.searchPlaceholder')}
                             value={search}
                             onChangeText={setSearch}
                             autoCapitalize="none"
@@ -134,12 +136,12 @@ export default function CategoriesListScreen() {
                         <Select
                             value={status}
                             onValueChange={(v) => setStatus(v as '' | '1' | '0')}
-                            placeholder="Tous les statuts"
-                            title="Statut"
+                            placeholder={t('common.allStatuses')}
+                            title={t('common.status')}
                             options={[
-                                { label: 'Tous les statuts', value: '' },
-                                { label: 'Actives', value: '1' },
-                                { label: 'Inactives', value: '0' },
+                                { label: t('common.allStatuses'), value: '' },
+                                { label: t('categories.activePlural'), value: '1' },
+                                { label: t('categories.inactivePlural'), value: '0' },
                             ]}
                         />
 
@@ -148,7 +150,7 @@ export default function CategoriesListScreen() {
                                 onPress={() => navigation.navigate('Categories.Create')}
                                 leftIcon={<Plus size={16} color="#FAFAFA" />}
                             >
-                                Nouvelle catégorie
+                                {t('nav.categoryCreate')}
                             </Button>
                         ) : null}
                     </View>
@@ -173,7 +175,7 @@ export default function CategoriesListScreen() {
                                     {item.name}
                                 </Text>
                                 <Text style={styles.cardSubtitle} numberOfLines={2}>
-                                    {item.description || 'Aucune description disponible.'}
+                                    {item.description || t('categories.noDescriptionAvailable')}
                                 </Text>
                             </View>
                             <View style={styles.iconBox}>
@@ -183,13 +185,13 @@ export default function CategoriesListScreen() {
 
                         <View style={styles.cardBottom}>
                             <View>
-                                <Text style={styles.cellLabel}>Articles</Text>
+                                <Text style={styles.cellLabel}>{t('nav.articles')}</Text>
                                 <Text style={styles.cellValue}>
                                     {item.articles_count}
                                 </Text>
                             </View>
                             <Badge variant={item.is_active ? 'default' : 'secondary'}>
-                                {item.is_active ? 'Active' : 'Inactive'}
+                                {item.is_active ? t('categories.active') : t('categories.inactive')}
                             </Badge>
                         </View>
                     </Pressable>
@@ -204,7 +206,7 @@ export default function CategoriesListScreen() {
                     ) : (
                         <View style={styles.empty}>
                             <Text style={styles.emptyText}>
-                                Aucune catégorie ne correspond aux filtres.
+                                {t('categories.empty')}
                             </Text>
                         </View>
                     )
@@ -229,7 +231,7 @@ export default function CategoriesListScreen() {
                             if (c) navigation.navigate('Categories.Show', { id: c.id });
                         }}
                     >
-                        Voir le détail
+                        {t('common.viewDetail')}
                     </Button>
                     {canEdit ? (
                         <Button
@@ -241,7 +243,7 @@ export default function CategoriesListScreen() {
                                 if (c) navigation.navigate('Categories.Edit', { id: c.id });
                             }}
                         >
-                            Modifier
+                            {t('common.edit')}
                         </Button>
                     ) : null}
                     {canDelete ? (
@@ -254,7 +256,7 @@ export default function CategoriesListScreen() {
                                 if (c) confirmDelete(c);
                             }}
                         >
-                            Supprimer
+                            {t('common.delete')}
                         </Button>
                     ) : null}
                 </BottomSheetBody>

@@ -9,6 +9,7 @@ import {
     View,
 } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ban, Printer } from 'lucide-react-native';
 
@@ -19,12 +20,10 @@ import { Separator } from '../../components/ui/Separator';
 import { useSaleDetail } from '../../hooks/useSales';
 import { useOrganizationCurrency } from '../../hooks/useOrganizationCurrency';
 import { useOrganizationStore } from '../../store/organization.store';
+import { useSessionStore } from '../../store/session.store';
 import { SalesRepo } from '../../data/repositories/sales.repo';
-import {
-    PAYMENT_METHOD_LABELS,
-    PAYMENT_STATUS_LABELS,
-    type PaymentStatus,
-} from '../../data/types/sale';
+import type { PaymentStatus } from '../../data/types/sale';
+import { dateLocale } from '../../i18n';
 import { PrinterService } from '../../lib/printerNative';
 import { SystemPrinterService } from '../../lib/systemPrinter';
 import { useAuthorization } from '../../lib/authorization';
@@ -54,8 +53,10 @@ function statusVariant(
 export default function SaleShowScreen() {
     const { id } = useRoute<Route>().params;
     const navigation = useNavigation<Nav>();
+    const { t } = useTranslation();
     const { formatCurrency } = useOrganizationCurrency();
     const { hasPermission } = useAuthorization();
+    const userId = useSessionStore((s) => s.user?.id ?? 1);
 
     const { sale, items, loading, refresh } = useSaleDetail(id);
 
@@ -63,7 +64,7 @@ export default function SaleShowScreen() {
         hasPermission('sales.edit') || hasPermission('sales.manage');
 
     const organizationName = useOrganizationStore(
-        (state) => state.organization?.name ?? 'Ma Boutique',
+        (state) => state.organization?.name ?? t('pos.defaultShopName'),
     );
 
     const handlePrint = async (mode: 'bluetooth' | 'system') => {
@@ -84,14 +85,14 @@ export default function SaleShowScreen() {
                     formatCurrency,
                 );
                 if (!result.success) {
-                    throw new Error(result.error ?? 'Impression impossible.');
+                    throw new Error(result.error ?? t('printer.printFailed'));
                 }
             }
-            Alert.alert('Impression', 'Le reçu a été envoyé.');
+            Alert.alert(t('printer.printing'), t('printer.receiptSent'));
         } catch (error) {
             Alert.alert(
-                'Impression impossible',
-                error instanceof Error ? error.message : 'Erreur d’impression.',
+                t('printer.printFailedTitle'),
+                error instanceof Error ? error.message : t('printer.printError'),
             );
         }
     };
@@ -99,21 +100,21 @@ export default function SaleShowScreen() {
     const handleCancel = () => {
         if (!sale) return;
         Alert.alert(
-            'Annuler la vente',
-            `Confirmer l’annulation de ${sale.reference} ? Le stock sera restauré.`,
+            t('sales.cancelTitle'),
+            t('sales.cancelConfirm', { reference: sale.reference }),
             [
-                { text: 'Non', style: 'cancel' },
+                { text: t('common.no'), style: 'cancel' },
                 {
-                    text: 'Oui, annuler',
+                    text: t('sales.yesCancel'),
                     style: 'destructive',
                     onPress: async () => {
                         try {
-                            await SalesRepo.cancel(sale.id);
+                            await SalesRepo.cancel(sale.id, userId);
                             refresh();
                         } catch (e) {
                             Alert.alert(
-                                'Erreur',
-                                e instanceof Error ? e.message : 'Erreur',
+                                t('common.error'),
+                                e instanceof Error ? e.message : t('common.error'),
                             );
                         }
                     },
@@ -133,7 +134,7 @@ export default function SaleShowScreen() {
     if (!sale) {
         return (
             <View style={styles.center}>
-                <Text style={styles.muted}>Vente introuvable.</Text>
+                <Text style={styles.muted}>{t('sales.notFound')}</Text>
             </View>
         );
     }
@@ -141,7 +142,7 @@ export default function SaleShowScreen() {
     return (
         <ScrollView contentContainerStyle={styles.content}>
             <View style={{ gap: 8 }}>
-                <Badge variant="secondary">Vente</Badge>
+                <Badge variant="secondary">{t('sales.badgeOne')}</Badge>
                 <Text style={styles.h1}>{sale.reference}</Text>
                 <Text style={styles.muted}>
                     {sale.user_name ?? '-'} · {formatDate(sale.created_at)}
@@ -150,11 +151,11 @@ export default function SaleShowScreen() {
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
                     <Button
                         variant="outline"
-                        onPress={() => Alert.alert('Mode d’impression', 'Choisis le mode à utiliser.', [{ text: 'Bluetooth POS', onPress: () => void handlePrint('bluetooth') }, { text: 'Impression système', onPress: () => void handlePrint('system') }, { text: 'Annuler', style: 'cancel' }])}
+                        onPress={() => Alert.alert(t('printer.modeTitle'), t('printer.modeMessage'), [{ text: t('printer.modeBluetooth'), onPress: () => void handlePrint('bluetooth') }, { text: t('printer.modeSystem'), onPress: () => void handlePrint('system') }, { text: t('common.cancel'), style: 'cancel' }])}
                         leftIcon={<Printer size={16} color="#18181B" />}
                         style={{ flex: 1 }}
                     >
-                        Imprimer
+                        {t('printer.print')}
                     </Button>
                     {canCancel && sale.payment_status !== 'CANCELLED' ? (
                         <Button
@@ -163,7 +164,7 @@ export default function SaleShowScreen() {
                             leftIcon={<Ban size={16} color="#FAFAFA" />}
                             style={{ flex: 1 }}
                         >
-                            Annuler
+                            {t('common.cancel')}
                         </Button>
                     ) : null}
                 </View>
@@ -171,14 +172,14 @@ export default function SaleShowScreen() {
 
             {/* Stats */}
             <View style={styles.statsGrid}>
-                <StatCard label="Total" value={formatCurrency(sale.total_amount)} />
-                <StatCard label="Payé" value={formatCurrency(sale.amount_paid)} />
-                <StatCard label="Rendu" value={formatCurrency(sale.change_amount)} />
+                <StatCard label={t('sales.total')} value={formatCurrency(sale.total_amount)} />
+                <StatCard label={t('sales.paid')} value={formatCurrency(sale.amount_paid)} />
+                <StatCard label={t('sales.change')} value={formatCurrency(sale.change_amount)} />
                 <View style={styles.statCard}>
-                    <Text style={styles.statLabel}>Statut</Text>
+                    <Text style={styles.statLabel}>{t('common.status')}</Text>
                     <View style={{ marginTop: 8 }}>
                         <Badge variant={statusVariant(sale.payment_status)}>
-                            {PAYMENT_STATUS_LABELS[sale.payment_status]}
+                            {t(`enums.paymentStatus.${sale.payment_status}`)}
                         </Badge>
                     </View>
                 </View>
@@ -187,31 +188,31 @@ export default function SaleShowScreen() {
             {/* Infos générales */}
             <Card>
                 <CardContent>
-                    <Text style={styles.sectionLabel}>Informations</Text>
-                    <Text style={styles.h2}>Détails de la vente</Text>
+                    <Text style={styles.sectionLabel}>{t('common.information')}</Text>
+                    <Text style={styles.h2}>{t('sales.details')}</Text>
 
                     <Separator style={{ marginVertical: 14 }} />
 
                     <View style={styles.dl}>
-                        <Field label="Vendeur" value={sale.user_name ?? '-'} />
+                        <Field label={t('sales.seller')} value={sale.user_name ?? '-'} />
                         <Field
-                            label="Paiement"
-                            value={PAYMENT_METHOD_LABELS[sale.payment_method]}
+                            label={t('sales.payment')}
+                            value={t(`enums.paymentMethod.${sale.payment_method}`)}
                         />
                         <Field
-                            label="Client"
-                            value={sale.customer_name || 'Non renseigné'}
+                            label={t('sales.customer')}
+                            value={sale.customer_name || t('common.notProvided')}
                         />
                         <Field
-                            label="Téléphone"
+                            label={t('common.phone')}
                             value={sale.customer_phone || '-'}
                         />
                         <Field
-                            label="Caisse"
+                            label={t('nav.cash')}
                             value={String(sale.cash_register_id ?? '-')}
                         />
                         <Field
-                            label="Articles"
+                            label={t('nav.articles')}
                             value={String(items.length)}
                         />
                     </View>
@@ -221,14 +222,14 @@ export default function SaleShowScreen() {
             {/* Résumé financier */}
             <Card>
                 <CardContent>
-                    <Text style={styles.h2}>Résumé financier</Text>
+                    <Text style={styles.h2}>{t('sales.financialSummary')}</Text>
                     <View style={{ marginTop: 12, gap: 8 }}>
-                        <Row label="Sous-total" value={formatCurrency(sale.subtotal)} />
-                        <Row label="Remise" value={formatCurrency(sale.discount)} />
-                        <Row label="Taxe" value={formatCurrency(sale.tax)} />
+                        <Row label={t('sales.subtotal')} value={formatCurrency(sale.subtotal)} />
+                        <Row label={t('sales.discount')} value={formatCurrency(sale.discount)} />
+                        <Row label={t('sales.tax')} value={formatCurrency(sale.tax)} />
                         <Separator style={{ marginVertical: 6 }} />
                         <Row
-                            label="Total net"
+                            label={t('sales.netTotal')}
                             value={formatCurrency(sale.total_amount)}
                             big
                         />
@@ -239,12 +240,12 @@ export default function SaleShowScreen() {
             {/* Articles */}
             <Card>
                 <CardContent>
-                    <Text style={styles.h2}>Articles vendus</Text>
+                    <Text style={styles.h2}>{t('sales.soldItems')}</Text>
                     <View style={{ gap: 8, marginTop: 12 }}>
                         {items.length === 0 ? (
                             <View style={styles.emptyBox}>
                                 <Text style={styles.muted}>
-                                    Aucun article rattaché à cette vente.
+                                    {t('sales.noItems')}
                                 </Text>
                             </View>
                         ) : (
@@ -255,8 +256,8 @@ export default function SaleShowScreen() {
                                             {it.article_name ?? '-'}
                                         </Text>
                                         <Text style={styles.itemMeta}>
-                                            {it.quantity} {it.quantity_type} ·{' '}
-                                            {formatCurrency(it.unit_price)} / u.
+                                            {it.quantity} {t(`enums.stockUnit.${it.unit_code}`)} ·{' '}
+                                            {t('sales.perUnit', { price: formatCurrency(it.unit_price) })}
                                         </Text>
                                     </View>
                                     <Text style={styles.itemTotal}>
@@ -319,7 +320,7 @@ function formatDate(value?: string | null): string {
     if (!value) return '-';
     const d = new Date(value.replace(' ', 'T'));
     if (isNaN(d.getTime())) return value;
-    return d.toLocaleString('fr-FR', {
+    return d.toLocaleString(dateLocale(), {
         day: '2-digit',
         month: 'short',
         year: 'numeric',

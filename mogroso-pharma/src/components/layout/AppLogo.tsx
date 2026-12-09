@@ -6,9 +6,9 @@ export function AppLogo() {
     return (
         <View style={styles.row}>
             <View style={styles.icon}>
-                <Text style={styles.iconText}>K</Text>
+                <Text style={styles.iconText}>M</Text>
             </View>
-            <Text style={styles.name}>Kitunga</Text>
+            <Text style={styles.name}>Mogroso-Pharma</Text>
         </View>
     );
 }

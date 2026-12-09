@@ -1,41 +1,34 @@
 // src/store/session.store.ts
+// Session en mémoire uniquement : il faut se reconnecter à chaque démarrage de l'application.
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type AuthRole = {
     name: string;
 };
 
 export type AuthUser = {
-    id: number | null;
-    name: string | null;
-    email: string | null;
-    roles?: AuthRole[];
-    permissions?: string[];
+    id: number;
+    name: string;
+    email: string;
+    roles: AuthRole[];
+    permissions: string[];
 };
 
 type SessionState = {
     user: AuthUser | null;
-    setUser: (user: AuthUser | null) => void;
-    patchUser: (patch: Partial<AuthUser>) => void;
-    clear: () => void;
+    /** Vrai quand l'application a été verrouillée après une inactivité */
+    locked: boolean;
+    signIn: (user: AuthUser) => void;
+    signOut: () => void;
+    lock: () => void;
+    unlock: () => void;
 };
 
-export const useSessionStore = create<SessionState>()(
-    persist(
-        (set, get) => ({
-            user: null,
-            setUser: (user) => set({ user }),
-            patchUser: (patch) =>
-                set({
-                    user: get().user ? { ...get().user, ...patch } : null,
-                }),
-            clear: () => set({ user: null }),
-        }),
-        {
-            name: 'session-storage',
-            storage: createJSONStorage(() => AsyncStorage),
-        },
-    ),
-);
+export const useSessionStore = create<SessionState>()((set) => ({
+    user: null,
+    locked: false,
+    signIn: (user) => set({ user, locked: false }),
+    signOut: () => set({ user: null, locked: false }),
+    lock: () => set((s) => (s.user ? { locked: true } : s)),
+    unlock: () => set({ locked: false }),
+}));

@@ -27,7 +27,8 @@
       "expo-sqlite",
       "expo-localization",
       "expo-status-bar",
-      "expo-image"
+      "expo-image",
+      "@react-native-google-signin/google-signin"
     ],
     "extra": {
       "eas": {

@@ -147,6 +147,7 @@ export function BottomSheetBody({
     if (scrollable) {
         return (
             <ScrollView
+                style={styles.scroll}
                 contentContainerStyle={[styles.body, style]}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
@@ -211,6 +212,8 @@ const styles = StyleSheet.create({
     },
     title: { fontSize: 17, fontWeight: '600', color: P.fg },
     description: { fontSize: 13, color: P.muted },
+    /** Sans flexShrink, la zone défilante dépasse la hauteur max du panneau et cache le bas du contenu. */
+    scroll: { flexShrink: 1 },
     body: {
         paddingHorizontal: 20,
         paddingVertical: 8,

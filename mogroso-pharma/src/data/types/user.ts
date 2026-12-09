@@ -11,10 +11,8 @@ export type UserRow = {
     name: string;
     email: string;
     phone: string | null;
-    avatar: string | null;
     is_active: number; // 0 | 1
     last_login_at: string | null;
-    two_factor_enabled: number;
     roles: string | null;      // JSON array string
     permissions: string | null; // JSON array string
     created_at: string;
@@ -33,19 +31,8 @@ export type UserFilters = {
     active?: '' | '1' | '0';
 };
 
-export const ROLE_LABELS: Record<string, string> = {
-    admin: 'Administrateur',
-    gestionnaire_stock: 'Gestionnaire stock',
-    vendeur: 'Vendeur',
-    caissier: 'Caissier',
-};
-
-export const AVAILABLE_ROLES: { name: string; label: string }[] = [
-    { name: 'admin', label: 'Administrateur' },
-    { name: 'gestionnaire_stock', label: 'Gestionnaire stock' },
-    { name: 'vendeur', label: 'Vendeur' },
-    { name: 'caissier', label: 'Caissier' },
-];
+/** Rôles disponibles. Les libellés sont dans les traductions (enums.role.*). */
+export const AVAILABLE_ROLES = ['admin', 'gestionnaire_stock', 'vendeur', 'caissier'] as const;
 
 /** Parse le JSON de rôles avec fallback. */
 export function parseRoles(raw: string | null | undefined): string[] {

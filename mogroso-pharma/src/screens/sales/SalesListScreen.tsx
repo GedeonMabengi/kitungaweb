@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Receipt } from 'lucide-react-native';
 
@@ -19,12 +20,10 @@ import { Select } from '../../components/ui/Select';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useSales } from '../../hooks/useSales';
 import { useOrganizationCurrency } from '../../hooks/useOrganizationCurrency';
-import {
-    PAYMENT_METHOD_LABELS,
-    PAYMENT_STATUS_LABELS,
-    type PaymentMethod,
-    type PaymentStatus,
-    type SaleRow,
+import type {
+    PaymentMethod,
+    PaymentStatus,
+    SaleRow,
 } from '../../data/types/sale';
 import type { RootStackParamList } from '../../navigation/types';
 
@@ -49,6 +48,7 @@ function statusVariant(
 
 export default function SalesListScreen() {
     const navigation = useNavigation<Nav>();
+    const { t } = useTranslation();
     const { formatCurrency } = useOrganizationCurrency();
 
     const [search, setSearch] = React.useState('');
@@ -58,14 +58,14 @@ export default function SalesListScreen() {
     const { data, total, loading, refreshing, setFilters, refresh } = useSales();
 
     React.useEffect(() => {
-        const t = setTimeout(() => {
+        const timer = setTimeout(() => {
             setFilters({
                 search,
                 status,
                 payment_method: paymentMethod,
             });
         }, 250);
-        return () => clearTimeout(t);
+        return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search, status, paymentMethod]);
 
@@ -87,15 +87,15 @@ export default function SalesListScreen() {
                 ListHeaderComponent={
                     <View style={{ gap: 16 }}>
                         <View style={styles.header}>
-                            <Badge variant="secondary">Ventes</Badge>
-                            <Text style={styles.h1}>Journal des ventes</Text>
+                            <Badge variant="secondary">{t('nav.sales')}</Badge>
+                            <Text style={styles.h1}>{t('sales.journalTitle')}</Text>
                             <Text style={styles.subtitle}>
-                                Historique, montants encaissés et modes de paiement.
+                                {t('sales.journalSubtitle')}
                             </Text>
                         </View>
 
                         <Input
-                            placeholder="Référence ou client…"
+                            placeholder={t('sales.searchPlaceholder')}
                             value={search}
                             onChangeText={setSearch}
                             autoCapitalize="none"
@@ -104,34 +104,34 @@ export default function SalesListScreen() {
                         <Select
                             value={status}
                             onValueChange={(v) => setStatus(v as PaymentStatus | '')}
-                            placeholder="Tous les statuts"
-                            title="Statut"
+                            placeholder={t('common.allStatuses')}
+                            title={t('common.status')}
                             options={[
-                                { label: 'Tous les statuts', value: '' },
-                                { label: 'Payée', value: 'PAID' },
-                                { label: 'En attente', value: 'PENDING' },
-                                { label: 'Partiel', value: 'PARTIAL' },
-                                { label: 'Annulée', value: 'CANCELLED' },
+                                { label: t('common.allStatuses'), value: '' },
+                                { label: t('enums.paymentStatus.PAID'), value: 'PAID' },
+                                { label: t('enums.paymentStatus.PENDING'), value: 'PENDING' },
+                                { label: t('enums.paymentStatus.PARTIAL'), value: 'PARTIAL' },
+                                { label: t('enums.paymentStatus.CANCELLED'), value: 'CANCELLED' },
                             ]}
                         />
 
                         <Select
                             value={paymentMethod}
                             onValueChange={(v) => setPaymentMethod(v as PaymentMethod | '')}
-                            placeholder="Tous les paiements"
-                            title="Paiement"
+                            placeholder={t('sales.allPayments')}
+                            title={t('sales.payment')}
                             options={[
-                                { label: 'Tous les paiements', value: '' },
-                                { label: 'Espèces', value: 'CASH' },
-                                { label: 'Carte', value: 'CARD' },
-                                { label: 'Mobile Money', value: 'MOBILE' },
-                                { label: 'Crédit', value: 'CREDIT' },
-                                { label: 'Autre', value: 'OTHER' },
+                                { label: t('sales.allPayments'), value: '' },
+                                { label: t('enums.paymentMethod.CASH'), value: 'CASH' },
+                                { label: t('enums.paymentMethod.CARD'), value: 'CARD' },
+                                { label: t('enums.paymentMethod.MOBILE'), value: 'MOBILE' },
+                                { label: t('enums.paymentMethod.CREDIT'), value: 'CREDIT' },
+                                { label: t('enums.paymentMethod.OTHER'), value: 'OTHER' },
                             ]}
                         />
 
                         <Text style={styles.counter}>
-                            {total} vente{total > 1 ? 's' : ''}
+                            {t(total > 1 ? 'sales.countMany' : 'sales.countOne', { n: total })}
                         </Text>
                     </View>
                 }
@@ -155,7 +155,7 @@ export default function SalesListScreen() {
                         <View style={styles.empty}>
                             <Receipt size={32} color={P.muted} />
                             <Text style={styles.muted}>
-                                Aucune vente ne correspond aux filtres.
+                                {t('sales.empty')}
                             </Text>
                         </View>
                     )
@@ -174,6 +174,7 @@ function SaleCard({
     formatCurrency: (n: number) => string;
     onPress: () => void;
 }) {
+    const { t } = useTranslation();
     return (
         <Pressable
             onPress={onPress}
@@ -188,18 +189,18 @@ function SaleCard({
                         {sale.reference}
                     </Text>
                     <Text style={styles.cardSub} numberOfLines={1}>
-                        {sale.customer_name || 'Client non renseigné'}
+                        {sale.customer_name || t('sales.noCustomer')}
                     </Text>
                     <Text style={styles.cardMeta} numberOfLines={1}>
                         {sale.user_name ?? '-'} ·{' '}
-                        {PAYMENT_METHOD_LABELS[sale.payment_method]}
+                        {t(`enums.paymentMethod.${sale.payment_method}`)}
                     </Text>
                 </View>
             </View>
 
             <View style={styles.cardBottom}>
                 <Badge variant={statusVariant(sale.payment_status)}>
-                    {PAYMENT_STATUS_LABELS[sale.payment_status]}
+                    {t(`enums.paymentStatus.${sale.payment_status}`)}
                 </Badge>
                 <Text style={styles.amount}>{formatCurrency(sale.total_amount)}</Text>
             </View>

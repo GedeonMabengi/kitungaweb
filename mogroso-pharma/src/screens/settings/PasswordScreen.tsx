@@ -1,4 +1,7 @@
+import { useTranslation } from 'react-i18next';
 import { Placeholder } from '../_Placeholder';
+
 export default function PasswordScreen() {
-    return <Placeholder title="Mot de passe" />;
+    const { t } = useTranslation();
+    return <Placeholder title={t('nav.password')} />;
 }

@@ -1,5 +1,6 @@
 // src/components/forms/AlertError.tsx
 import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 import { AlertCircle } from 'lucide-react-native';
 
@@ -18,6 +19,7 @@ export default function AlertError({
     errors,
     title,
 }: AlertErrorProps) {
+    const { t } = useTranslation();
     if (!errors || errors.length === 0) return null;
 
     // Déduplication
@@ -28,7 +30,7 @@ export default function AlertError({
             <AlertCircle size={18} color={P.destructiveFg} style={styles.icon} />
             <View style={styles.content}>
                 <AlertTitle style={styles.title}>
-                    {title || 'Une erreur est survenue.'}
+                    {title || t('common.errorOccurred')}
                 </AlertTitle>
                 <AlertDescription>
                     {uniqueErrors.map((error, index) => (

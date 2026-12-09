@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRoute } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 
 import type { NavItem } from '../../types/navigation';
 
@@ -20,8 +21,9 @@ export type NavMainProps = {
     navigation: any;
 };
 
-export function NavMain({ items = [], label = 'Platform', navigation }: NavMainProps) {
+export function NavMain({ items = [], label, navigation }: NavMainProps) {
     const route = useRoute();
+    const { t } = useTranslation();
 
     return (
         <View style={styles.group}>
@@ -56,7 +58,7 @@ export function NavMain({ items = [], label = 'Platform', navigation }: NavMainP
                                     isActive && styles.labelActive,
                                 ]}
                             >
-                                {item.title}
+                                {t(item.title)}
                             </Text>
                         </Pressable>
                     );

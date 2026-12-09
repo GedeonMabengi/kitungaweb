@@ -7,6 +7,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -16,6 +17,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { useSalesReport } from '../../hooks/useReports';
 import { useOrganizationCurrency } from '../../hooks/useOrganizationCurrency';
 import { defaultRange } from '../../data/types/reports';
+import { dateLocale } from '../../i18n';
 
 const P = {
     bg: '#FAFAFA',
@@ -29,6 +31,7 @@ const P = {
 const DEF = defaultRange();
 
 export default function ReportsSalesScreen() {
+    const { t } = useTranslation();
     const { formatCurrency } = useOrganizationCurrency();
     const [start, setStart] = React.useState(DEF.start_date);
     const [end, setEnd] = React.useState(DEF.end_date);
@@ -61,8 +64,8 @@ export default function ReportsSalesScreen() {
         <SafeAreaView style={styles.safe} edges={['bottom']}>
             <ScrollView contentContainerStyle={styles.content}>
                 <View style={styles.header}>
-                    <Badge variant="secondary">Rapports ventes</Badge>
-                    <Text style={styles.h1}>Analyse commerciale</Text>
+                    <Badge variant="secondary">{t('reports.salesBadge')}</Badge>
+                    <Text style={styles.h1}>{t('reports.salesTitle')}</Text>
                 </View>
 
                 {/* Filtres */}
@@ -70,35 +73,35 @@ export default function ReportsSalesScreen() {
                     <Input
                         value={start}
                         onChangeText={setStart}
-                        placeholder="Du (YYYY-MM-DD)"
+                        placeholder={t('common.fromDate')}
                         autoCapitalize="none"
                     />
                     <Input
                         value={end}
                         onChangeText={setEnd}
-                        placeholder="Au (YYYY-MM-DD)"
+                        placeholder={t('common.toDate')}
                         autoCapitalize="none"
                     />
-                    <Button onPress={apply}>Actualiser</Button>
+                    <Button onPress={apply}>{t('common.refresh')}</Button>
                 </View>
 
                 {/* Stats */}
                 <View style={styles.statsGrid}>
-                    <StatCard label="Ventes" value={String(totals.count)} />
+                    <StatCard label={t('nav.sales')} value={String(totals.count)} />
                     <StatCard
-                        label="CA"
+                        label={t('articles.revenue')}
                         value={formatCurrency(totals.amount)}
                         color={P.emerald}
                     />
                 </View>
 
                 {/* Par jour */}
-                <Section title="Ventes par jour" empty={byDay.length === 0} emptyText="Aucune vente sur la période.">
+                <Section title={t('reports.salesByDay')} empty={byDay.length === 0} emptyText={t('reports.noSalesInPeriod')}>
                     {byDay.map((d) => (
                         <Row
                             key={d.date}
                             title={formatDate(d.date)}
-                            subtitle={`${d.count} vente(s)`}
+                            subtitle={t('reports.salesCount', { n: d.count })}
                             value={formatCurrency(d.total)}
                             valueColor={P.emerald}
                         />
@@ -106,36 +109,36 @@ export default function ReportsSalesScreen() {
                 </Section>
 
                 {/* Par user */}
-                <Section title="Par vendeur" empty={byUser.length === 0} emptyText="Aucune donnée vendeur.">
+                <Section title={t('reports.bySeller')} empty={byUser.length === 0} emptyText={t('reports.noSellerData')}>
                     {byUser.map((u) => (
                         <Row
                             key={String(u.user_id ?? 'x')}
-                            title={u.user_name ?? 'Utilisateur'}
-                            subtitle={`${u.count} vente(s)`}
+                            title={u.user_name ?? t('common.user')}
+                            subtitle={t('reports.salesCount', { n: u.count })}
                             value={formatCurrency(u.total)}
                         />
                     ))}
                 </Section>
 
                 {/* Top articles */}
-                <Section title="Top articles" empty={topArticles.length === 0} emptyText="Aucun article sur la période.">
+                <Section title={t('reports.topArticles')} empty={topArticles.length === 0} emptyText={t('reports.noArticlesInPeriod')}>
                     {topArticles.map((a) => (
                         <Row
                             key={a.id}
                             title={a.name}
-                            subtitle={`${a.total_quantity} unité(s)`}
+                            subtitle={t('reports.unitsCount', { n: a.total_quantity, unit: a.base_unit_code ? t(`enums.stockUnit.${a.base_unit_code}`) : '' })}
                             value={formatCurrency(a.total_revenue)}
                         />
                     ))}
                 </Section>
 
                 {/* Récentes */}
-                <Section title="Ventes récentes" empty={recent.length === 0} emptyText="Aucune vente récente.">
+                <Section title={t('reports.recentSales')} empty={recent.length === 0} emptyText={t('reports.noRecentSales')}>
                     {recent.map((s) => (
                         <Row
                             key={s.id}
                             title={s.reference}
-                            subtitle={`${s.user_name ?? s.customer_name ?? 'Client'} · ${formatDate(s.created_at)}`}
+                            subtitle={`${s.user_name ?? s.customer_name ?? t('sales.customer')} · ${formatDate(s.created_at)}`}
                             value={formatCurrency(s.total_amount)}
                             valueColor={P.emerald}
                         />
@@ -218,7 +221,7 @@ function formatDate(v?: string | null): string {
     if (!v) return '-';
     const d = new Date(v.replace(' ', 'T'));
     if (isNaN(d.getTime())) return v;
-    return d.toLocaleDateString('fr-FR', {
+    return d.toLocaleDateString(dateLocale(), {
         day: '2-digit',
         month: 'short',
         year: 'numeric',

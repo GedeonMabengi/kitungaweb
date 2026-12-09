@@ -1,8 +1,9 @@
 // App.tsx
 import 'react-native-gesture-handler';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
+    AppState,
     KeyboardAvoidingView,
     StyleSheet,
     Text,
@@ -11,22 +12,37 @@ import {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 
+import { loadSavedLanguage } from './src/i18n';
 import { getDb } from './src/data/db/client';
 import { seedDatabase } from './src/data/db/seed';
-import { seedSession } from './src/data/seedSession';
+import { AuthRepo } from './src/data/repositories/auth.repo';
+import { useSessionStore } from './src/store/session.store';
 import { RootNavigator } from './src/navigation/RootNavigator';
+import { AuthScreen } from './src/screens/auth/AuthScreen';
+import { LockScreen } from './src/screens/auth/LockScreen';
+import { autoBackupIfDue } from './src/lib/backup';
+
+/** Au-delà de ce temps en arrière-plan, l'application se verrouille. */
+const LOCK_AFTER_MS = 5 * 60 * 1000;
 
 export default function App() {
     const [ready, setReady] = useState(false);
+    const [needsSetup, setNeedsSetup] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const { t } = useTranslation();
+    const user = useSessionStore((s) => s.user);
+    const locked = useSessionStore((s) => s.locked);
+    const backgroundSince = useRef<number | null>(null);
 
     useEffect(() => {
         (async () => {
             try {
+                await loadSavedLanguage();
                 await getDb();
                 await seedDatabase();
-                seedSession();
+                setNeedsSetup(await AuthRepo.needsSetup());
                 setReady(true);
             } catch (e) {
                 console.error('[App] init error', e);
@@ -35,11 +51,28 @@ export default function App() {
         })();
     }, []);
 
+    // Une fois connecté : sauvegarde Drive automatique si elle est due (silencieuse, sans fenêtre Google).
+    useEffect(() => {
+        if (user) autoBackupIfDue().catch((e) => console.warn('[backup] auto', e));
+    }, [user]);
+
+    useEffect(() => {
+        const subscription = AppState.addEventListener('change', (state) => {
+            if (state === 'background') {
+                backgroundSince.current = Date.now();
+            } else if (state === 'active' && backgroundSince.current !== null) {
+                if (Date.now() - backgroundSince.current > LOCK_AFTER_MS) useSessionStore.getState().lock();
+                backgroundSince.current = null;
+            }
+        });
+        return () => subscription.remove();
+    }, []);
+
     if (error) {
         return (
             <SafeAreaProvider>
                 <View style={styles.center}>
-                    <Text style={styles.errorTitle}>Erreur d’initialisation</Text>
+                    <Text style={styles.errorTitle}>{t('app.initError')}</Text>
                     <Text style={styles.errorMsg}>{error}</Text>
                 </View>
             </SafeAreaProvider>
@@ -51,7 +84,7 @@ export default function App() {
             <SafeAreaProvider>
                 <View style={styles.center}>
                     <ActivityIndicator size="large" />
-                    <Text style={styles.loading}>Initialisation…</Text>
+                    <Text style={styles.loading}>{t('app.loading')}</Text>
                 </View>
             </SafeAreaProvider>
         );
@@ -61,9 +94,15 @@ export default function App() {
         <SafeAreaProvider>
             <StatusBar style="dark" />
             <KeyboardAvoidingView style={styles.flex} behavior="padding">
-                <NavigationContainer>
-                    <RootNavigator />
-                </NavigationContainer>
+                {!user ? (
+                    <AuthScreen mode={needsSetup ? 'setup' : 'login'} onSetupDone={() => setNeedsSetup(false)} />
+                ) : locked ? (
+                    <LockScreen />
+                ) : (
+                    <NavigationContainer>
+                        <RootNavigator />
+                    </NavigationContainer>
+                )}
             </KeyboardAvoidingView>
         </SafeAreaProvider>
     );

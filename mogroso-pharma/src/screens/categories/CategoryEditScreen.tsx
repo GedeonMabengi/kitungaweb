@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 
 import CategoryForm from './CategoryForm';
 import { CategoriesRepo } from '../../data/repositories/categories.repo';
@@ -12,6 +13,7 @@ type Route = RouteProp<RootStackParamList, 'Categories.Edit'>;
 
 export default function CategoryEditScreen() {
     const { id } = useRoute<Route>().params;
+    const { t } = useTranslation();
     const [category, setCategory] = React.useState<Category | null>(null);
     const [loading, setLoading] = React.useState(true);
 
@@ -34,7 +36,7 @@ export default function CategoryEditScreen() {
     if (!category) {
         return (
             <View style={styles.center}>
-                <Text style={styles.text}>Catégorie introuvable.</Text>
+                <Text style={styles.text}>{t('categories.notFound')}</Text>
             </View>
         );
     }

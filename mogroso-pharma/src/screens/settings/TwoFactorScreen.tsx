@@ -1,4 +1,7 @@
+import { useTranslation } from 'react-i18next';
 import { Placeholder } from '../_Placeholder';
+
 export default function TwoFactorScreen() {
-    return <Placeholder title="Double authentification" />;
+    const { t } = useTranslation();
+    return <Placeholder title={t('nav.twoFactor')} />;
 }

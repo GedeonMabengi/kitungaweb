@@ -1,132 +1,164 @@
-// données de démo (catégories, articles…)
 // src/data/db/seed.ts
+// Données de démo d'une pharmacie, insérées si la base est vide.
 import { getDb } from './client';
 import { useOrganizationStore } from '../../store/organization.store';
+import { ArticlesRepo, type ArticleUnitInput } from '../repositories/articles.repo';
+import { DEFAULT_EXPIRY_ALERT_DAYS, SettingsRepo } from '../repositories/settings.repo';
 
-/**
- * Insère des données de démo si la DB est vide.
- * Idempotent : peut être appelé à chaque démarrage.
- */
+/** Date au format YYYY-MM-DD, décalée de `days` jours depuis aujourd'hui. */
+function inDays(days: number): string {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export async function seedDatabase(): Promise<void> {
     const db = await getDb();
 
-    const row = await db.getFirstAsync<{ count: number }>(
-        'SELECT COUNT(*) AS count FROM organizations',
-    );
-    const alreadySeeded = (row?.count ?? 0) > 0;
-
-    if (alreadySeeded) {
+    const row = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM organizations');
+    if ((row?.count ?? 0) > 0) {
         await syncOrganizationToStore();
         return;
     }
 
-    console.log('[seed] insertion des données de démo...');
+    const orgId = (
+        await db.runAsync(`INSERT INTO organizations (name, currency) VALUES (?, ?)`, ['Pharmacie Mogroso', 'CDF'])
+    ).lastInsertRowId;
 
-    // 1) Organisation
-    const orgResult = await db.runAsync(
-        `INSERT INTO organizations
-            (name, slug, currency, base_currency, exchange_rate, status)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        ['Kitunga Demo', 'kitunga-demo', 'CDF', 'CDF', 1, 'active'],
-    );
-    const orgId = orgResult.lastInsertRowId;
-
-    // 2) Admin
-    const userResult = await db.runAsync(
-        `INSERT INTO users
-            (organization_id, name, email, roles, permissions, is_active)
-         VALUES (?, ?, ?, ?, ?, 1)`,
-        [
-            orgId,
-            'Demo Admin',
-            'admin@kitunga.local',
-            JSON.stringify(['admin']),
-            JSON.stringify([
-                'articles.view', 'articles.create', 'articles.update', 'articles.delete',
-                'categories.view', 'categories.create', 'categories.update', 'categories.delete',
-                'sales.view', 'sales.create', 'sales.reports',
-                'cash.view', 'cash.open', 'cash.close', 'cash.manage', 'cash.reports',
-                'stock.view', 'stock.manage', 'stock.reports',
-                'reports.view',
-            ]),
-        ],
-    );
-    const userId = userResult.lastInsertRowId;
-
-    await db.runAsync(
-        'UPDATE organizations SET owner_user_id = ? WHERE id = ?',
-        [userId, orgId],
-    );
-
-    // 3) Catégories
-    const categories = [
-        { name: 'Boissons', slug: 'boissons' },
-        { name: 'Alimentation', slug: 'alimentation' },
-        { name: 'Hygiène', slug: 'hygiene' },
-        { name: 'Divers', slug: 'divers' },
-    ];
-    const catIds: number[] = [];
-    for (const c of categories) {
-        const r = await db.runAsync(
-            `INSERT INTO categories (organization_id, name, slug)
-             VALUES (?, ?, ?)`,
-            [orgId, c.name, c.slug],
-        );
-        catIds.push(r.lastInsertRowId);
-    }
-
-    // 4) Articles
-    const articles = [
-        { name: 'Coca-Cola 1.5L',  slug: 'coca-15l',   sku: 'BOI-001', barcode: '1110001', price: 2500, cost: 1800, stock: 40, cat: 0 },
-        { name: 'Fanta 1.5L',      slug: 'fanta-15l',  sku: 'BOI-002', barcode: '1110002', price: 2500, cost: 1800, stock: 35, cat: 0 },
-        { name: 'Eau minérale 1L', slug: 'eau-1l',     sku: 'BOI-003', barcode: '1110003', price: 800,  cost: 500,  stock: 120, cat: 0 },
-        { name: 'Riz 5kg',         slug: 'riz-5kg',    sku: 'ALI-001', barcode: '2220001', price: 15000, cost: 12000, stock: 25, cat: 1 },
-        { name: 'Huile 1L',        slug: 'huile-1l',   sku: 'ALI-002', barcode: '2220002', price: 3500, cost: 2800, stock: 60, cat: 1 },
-        { name: 'Sucre 1kg',       slug: 'sucre-1kg',  sku: 'ALI-003', barcode: '2220003', price: 2200, cost: 1700, stock: 45, cat: 1 },
-        { name: 'Savon Kabakrou',  slug: 'savon-kb',   sku: 'HYG-001', barcode: '3330001', price: 1200, cost: 800,  stock: 80, cat: 2 },
-        { name: 'Dentifrice',      slug: 'dentifrice', sku: 'HYG-002', barcode: '3330002', price: 1800, cost: 1200, stock: 30, cat: 2 },
-    ];
-    for (const a of articles) {
+    const userId = (
         await db.runAsync(
-            `INSERT INTO articles
-                (organization_id, category_id, name, slug, sku, barcode,
-                 price, cost_price, unit_type, initial_quantity, current_stock,
-                 alert_threshold, is_active, allow_unit_sale)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'UNIT', ?, ?, 10, 1, 1)`,
-            [
-                orgId, catIds[a.cat], a.name, a.slug, a.sku, a.barcode,
-                a.price, a.cost, a.stock, a.stock,
-            ],
+            `INSERT INTO users (organization_id, name, email, roles, permissions, is_active)
+             VALUES (?, ?, ?, ?, ?, 1)`,
+            [orgId, 'Administrateur', 'admin@mogroso.local', JSON.stringify(['admin']), JSON.stringify([])],
+        )
+    ).lastInsertRowId;
+    await db.runAsync('UPDATE organizations SET owner_user_id = ? WHERE id = ?', [userId, orgId]);
+
+    await SettingsRepo.setExpiryAlertDays(orgId, DEFAULT_EXPIRY_ALERT_DAYS);
+
+    const categories = ['Antalgiques', 'Antibiotiques', 'Vitamines', 'Sirops', 'Hygiène'];
+    const catIds: number[] = [];
+    for (const name of categories) {
+        const slug = name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+        catIds.push(
+            (await db.runAsync(`INSERT INTO categories (organization_id, name, slug) VALUES (?, ?, ?)`, [orgId, name, slug]))
+                .lastInsertRowId,
         );
     }
 
-    // 5) Séquence de référence ventes
-    await db.runAsync(
-        `INSERT OR IGNORE INTO sequences (key, last_value) VALUES ('sale', 0)`,
-    );
+    const products: Array<{
+        name: string;
+        cat: number;
+        cost: number;
+        threshold: number;
+        units: ArticleUnitInput[];
+        lots: Array<{ unit: ArticleUnitInput['unit_code']; qty: number; expiresIn: number; batch: string }>;
+    }> = [
+        {
+            name: 'Paracétamol 500 mg',
+            cat: 0,
+            cost: 30,
+            threshold: 100,
+            units: [
+                { unit_code: 'TABLET', base_quantity: 1, price: 50 },
+                { unit_code: 'BLISTER', base_quantity: 10, price: 450 },
+                { unit_code: 'BOX', base_quantity: 100, price: 4000 },
+            ],
+            lots: [
+                { unit: 'BOX', qty: 3, expiresIn: 400, batch: 'PA-2401' },
+                { unit: 'BOX', qty: 1, expiresIn: 45, batch: 'PA-2312' },
+            ],
+        },
+        {
+            name: 'Amoxicilline 500 mg',
+            cat: 1,
+            cost: 120,
+            threshold: 50,
+            units: [
+                { unit_code: 'CAPSULE', base_quantity: 1, price: 200 },
+                { unit_code: 'HALF_BLISTER', base_quantity: 6, price: 1100 },
+                { unit_code: 'BLISTER', base_quantity: 12, price: 2100 },
+            ],
+            lots: [{ unit: 'BLISTER', qty: 10, expiresIn: 300, batch: 'AM-2402' }],
+        },
+        {
+            name: 'Vitamine C 500 mg',
+            cat: 2,
+            cost: 40,
+            threshold: 40,
+            units: [
+                { unit_code: 'TABLET', base_quantity: 1, price: 70 },
+                { unit_code: 'BOX', base_quantity: 20, price: 1300 },
+            ],
+            lots: [
+                { unit: 'BOX', qty: 5, expiresIn: 500, batch: 'VC-2403' },
+                { unit: 'BOX', qty: 1, expiresIn: -10, batch: 'VC-2301' },
+            ],
+        },
+        {
+            name: 'Sirop contre la toux 125 ml',
+            cat: 3,
+            cost: 2500,
+            threshold: 5,
+            units: [
+                { unit_code: 'BOTTLE', base_quantity: 1, price: 4000 },
+                { unit_code: 'PACK', base_quantity: 12, price: 45000 },
+            ],
+            lots: [{ unit: 'BOTTLE', qty: 4, expiresIn: 200, batch: 'ST-2404' }],
+        },
+        {
+            name: 'Gel hydroalcoolique 100 ml',
+            cat: 4,
+            cost: 1500,
+            threshold: 10,
+            units: [{ unit_code: 'TUBE', base_quantity: 1, price: 2500 }],
+            lots: [{ unit: 'TUBE', qty: 30, expiresIn: 700, batch: 'GH-2405' }],
+        },
+    ];
 
+    for (const p of products) {
+        const [first, ...others] = p.lots;
+        const articleId = await ArticlesRepo.create({
+            organization_id: orgId,
+            user_id: userId,
+            name: p.name,
+            category_id: catIds[p.cat],
+            barcode: null,
+            description: null,
+            cost_price: p.cost,
+            alert_threshold: p.threshold,
+            is_active: true,
+            units: p.units,
+            initial_stock: {
+                unit_code: first.unit,
+                quantity: first.qty,
+                expiration_date: inDays(first.expiresIn),
+                batch_number: first.batch,
+            },
+        });
+        for (const lot of others) {
+            const unit = p.units.find((u) => u.unit_code === lot.unit)!;
+            const qty = lot.qty * unit.base_quantity;
+            await db.runAsync(
+                `INSERT INTO article_batches
+                    (organization_id, article_id, batch_number, expiration_date, initial_quantity, quantity)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+                [orgId, articleId, lot.batch, inDays(lot.expiresIn), qty, qty],
+            );
+        }
+    }
+
+    await db.runAsync(`INSERT OR IGNORE INTO sequences (key, last_value) VALUES ('sale', 0)`);
     await syncOrganizationToStore();
-    console.log('[seed] terminé');
 }
 
-/** Charge l'organisation courante depuis SQLite dans le store Zustand. */
+/** Charge la pharmacie courante depuis SQLite dans le store. */
 async function syncOrganizationToStore(): Promise<void> {
     const db = await getDb();
-    const org = await db.getFirstAsync<{
-        id: number;
-        name: string;
-        currency: string;
-        base_currency: string;
-        exchange_rate: number;
-    }>('SELECT id, name, currency, base_currency, exchange_rate FROM organizations LIMIT 1');
-
+    const org = await db.getFirstAsync<{ id: number; name: string; currency: string }>(
+        'SELECT id, name, currency FROM organizations LIMIT 1',
+    );
     if (org) {
-        useOrganizationStore.getState().setOrganization({
-            id: org.id,
-            name: org.name,
-            currency: org.currency,
-            base_currency: org.base_currency,
-            exchange_rate: org.exchange_rate,
-        });
+        useOrganizationStore.getState().setOrganization(org);
     }
 }
