@@ -1,0 +1,16 @@
+
+.git
+.github
+.env
+.env.local
+.env.production
+vendor
+node_modules
+public/build
+public/hot
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+.DS_Store
+Thumbs.db
