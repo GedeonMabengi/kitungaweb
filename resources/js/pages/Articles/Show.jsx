@@ -1,3 +1,4 @@
+import { stock, unit } from '@/lib/retail';
 import { Head, Link } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { useOrganizationCurrency } from '@/lib/currency';
@@ -49,12 +50,12 @@ export default function ArticleShow({ article, movements, salesStats }) {
                     <div className="app-stat-card">
                         <p className="text-sm text-slate-500">Stock actuel</p>
                         <p className="mt-3 text-3xl font-extrabold text-slate-950">
-                            {article.current_stock}
+                            {stock(article)}
                         </p>
                     </div>
                     <div className="app-stat-card">
                         <p className="text-sm text-slate-500">
-                            Chiffre d'affaires
+                            Ventes brutes avant remise (FC)
                         </p>
                         <p className="mt-3 text-3xl font-extrabold text-slate-950">
                             {formatCurrency(salesStats.total_revenue)}
@@ -76,7 +77,7 @@ export default function ArticleShow({ article, movements, salesStats }) {
                         <dl className="grid gap-4 sm:grid-cols-2">
                             <div>
                                 <dt className="text-sm text-slate-500">
-                                    Categorie
+                                    Catégorie
                                 </dt>
                                 <dd className="mt-1 font-semibold text-slate-950">
                                     {article.category?.name || 'Sans categorie'}
@@ -99,7 +100,7 @@ export default function ArticleShow({ article, movements, salesStats }) {
                             <div>
                                 <dt className="text-sm text-slate-500">Type</dt>
                                 <dd className="mt-1 font-semibold text-slate-950">
-                                    {article.unit_type}
+                                    {unit(article)}
                                 </dd>
                             </div>
                             <div>
@@ -155,7 +156,7 @@ export default function ArticleShow({ article, movements, salesStats }) {
                                             <div className="text-right">
                                                 <p className="font-semibold text-slate-950">
                                                     {movement.quantity}{' '}
-                                                    {movement.quantity_type}
+                                                    × {unit(article)}
                                                 </p>
                                                 <p className="mt-1 text-sm text-slate-500">
                                                     {movement.stock_before} -

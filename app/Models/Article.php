@@ -32,6 +32,7 @@ class Article extends Model
         'description',
         'price',
         'cost_price',
+        'portion_unit','portion_size','bundle_qty',
         'unit_type',
         'units_per_pack',
         'unit_price',
@@ -97,22 +98,22 @@ class Article extends Model
     public function scopeExpiringSoon($query, $days = 30)
     {
         return $query->whereNotNull('expiration_date')
-            ->where('expiration_date', '<=', now()->addDays($days));
+            ->whereDate('expiration_date','>=',today())->whereDate('expiration_date', '<=', today()->addDays($days));
     }
 
     public function scopeExpired($query)
     {
         return $query->whereNotNull('expiration_date')
-            ->where('expiration_date', '<', now());
+            ->whereDate('expiration_date', '<', today());
     }
 
     public function scopeSearch($query, $search)
     {
         return $query->where(function ($q) use ($search) {
-            $q->where('name', 'like', "%{$search}%")
-                ->orWhere('sku', 'like', "%{$search}%")
-                ->orWhere('barcode', 'like', "%{$search}%")
-                ->orWhere('description', 'like', "%{$search}%");
+            $q->where('name', config('database.default') === 'pgsql' ? 'ilike' : 'like', "%{$search}%")
+                ->orWhere('sku', config('database.default') === 'pgsql' ? 'ilike' : 'like', "%{$search}%")
+                ->orWhere('barcode', config('database.default') === 'pgsql' ? 'ilike' : 'like', "%{$search}%")
+                ->orWhere('description', config('database.default') === 'pgsql' ? 'ilike' : 'like', "%{$search}%");
         });
     }
 
@@ -124,7 +125,7 @@ class Article extends Model
 
     public function getIsExpiredAttribute()
     {
-        return $this->expiration_date && $this->expiration_date < now();
+        return $this->expiration_date && $this->expiration_date < today();
     }
 
     public function getIsExpiringSoonAttribute()

@@ -1,3 +1,4 @@
+import Dollars, { usd } from '@/components/Dollars';
 import { Head, Link } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { useOrganizationCurrency } from '@/lib/currency';
@@ -11,18 +12,23 @@ export default function CashShow({ register }) {
                     <div>
                         <span className="app-badge">Caisse</span>
                         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950">
-                            Detail de la caisse du {register.date}
+                            Détail de la caisse du {register.date}
                         </h1>
                     </div>
                     <Link href="/cash" className="app-button-secondary">
-                        Retour a l&apos;historique
+                        Retour à l&apos;historique
                     </Link>
                 </div>
             }
         >
             <Head title={`Caisse ${register.date}`} />
 
-            <div className="space-y-6">
+            <div className="space-y-6"><section className="app-card"><h2 className="mb-2 font-semibold">Caisse en francs</h2>
+                <div className="flex flex-wrap gap-4 text-sm">
+                    <span>Attendu <b>{formatCurrency(register.expected_balance)}</b></span>
+                    <span>Compté <b>{register.actual_balance==null?'—':formatCurrency(register.actual_balance)}</b></span>
+                    <span>Écart <b>{register.difference==null?'—':formatCurrency(register.difference)}</b></span>
+                </div></section><Dollars register={register}/>
                 <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                     <div className="app-stat-card">
                         <p className="text-sm text-slate-500">Ouverture</p>
@@ -31,7 +37,7 @@ export default function CashShow({ register }) {
                         </p>
                     </div>
                     <div className="app-stat-card">
-                        <p className="text-sm text-slate-500">Entrees</p>
+                        <p className="text-sm text-slate-500">Entrées</p>
                         <p className="mt-3 text-2xl font-extrabold text-slate-950">
                             {formatCurrency(register.total_input)}
                         </p>
@@ -53,7 +59,7 @@ export default function CashShow({ register }) {
                 <section className="grid gap-6 xl:grid-cols-2">
                     <div className="app-card">
                         <h2 className="text-xl font-bold text-slate-950">
-                            Entrees de caisse
+                            Entrées de caisse
                         </h2>
                         <div className="mt-6 space-y-3">
                             {(register.inputs || []).length ? (
@@ -73,7 +79,7 @@ export default function CashShow({ register }) {
                                                 </p>
                                             </div>
                                             <p className="font-semibold text-emerald-700">
-                                                {formatCurrency(input.amount)}
+                                                {Number(input.amount_usd)>0?usd(input.amount_usd):formatCurrency(input.amount)}
                                             </p>
                                         </div>
                                     </div>
@@ -108,7 +114,7 @@ export default function CashShow({ register }) {
                                                 </p>
                                             </div>
                                             <p className="font-semibold text-rose-700">
-                                                {formatCurrency(output.amount)}
+                                                {Number(output.amount_usd)>0?usd(output.amount_usd):formatCurrency(output.amount)}
                                             </p>
                                         </div>
                                     </div>

@@ -1,3 +1,4 @@
+import { stock, unit } from '@/lib/retail';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
@@ -20,10 +21,10 @@ export default function Stock({ articles }) {
                 onChange={event => setQuery(event.target.value)} />
             <div className="mt-4 divide-y divide-slate-200">
                 {rows.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
-                    <div><strong>{item.name}</strong><div className="text-sm text-slate-600">{item.sku} · {item.unit_type === 'PACK' ? 'Paquet' : 'Unité'}</div></div>
+                    <div><strong>{item.name}</strong><div className="text-sm text-slate-600">{item.sku} · {unit(item)}</div></div>
                     <div className="text-right"><strong>{formatCurrency(item.price)}</strong>
                         <p className={item.current_stock > 0 ? 'text-emerald-700' : 'text-rose-700'}>
-                            {item.current_stock > 0 ? 'Stock : ' + item.current_stock : 'Rupture'}</p></div>
+                            {item.current_stock > 0 ? 'Stock · ' + stock(item) : 'Rupture'}</p></div>
                 </div>)}
                 {!rows.length && <p className="py-6 text-slate-600">{query ? 'Aucun article trouvé.' : 'Aucun article actif.'}</p>}
             </div>

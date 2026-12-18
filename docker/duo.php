@@ -61,15 +61,41 @@ try {
         });
     }
     // Never repurpose, truncate, or seed a populated database.
-    checkDuo(DB::table('organizations')->count() === 1 && User::count() === 2, 'Base non vierge hors mode duo');
+    checkDuo(DB::table('organizations')->count() === 1 && User::count() >= 2, 'Base non vierge hors mode duo');
     $org = Organization::where('slug','kitunga-duo')->sole();
     checkDuo($org->status==='active' && DB::table('organization_subscriptions')->count()===0, 'Organisation inattendue');
-    foreach (['admin'=>35,'vendeur'=>7] as $role=>$count) {
-        $u = User::role($role)->sole();
-        checkDuo($u->organization_id === $org->id && $u->is_active && $u->roles->count() === 1 &&
-            $u->isOrganizationOwner() === ($role==='admin') && $u->getAllPermissions()->count() === $count, 'Controle role '.$role);
+    $members=User::with('roles')->get();
+    foreach ($members as $u) {
+        $admin=$u->isAdmin();
+        checkDuo($u->organization_id===$org->id && $u->roles->count()===1 &&
+            ($admin || $u->isSeller()) && $u->getAllPermissions()->count()===($admin?35:7), 'Profil inattendu');
     }
-    echo "DUO OK : 1 organisation, 2 comptes, aucun abonnement\n";
+    checkDuo($members->contains(fn($u)=>$u->isOrganizationOwner() && $u->isAdmin() && $u->is_active)
+        && $members->contains(fn($u)=>$u->isSeller()), 'Equipe incomplete');
+    DB::transaction(function(){
+        DB::statement("SET LOCAL lock_timeout='5s'");
+        foreach ([
+            'organizations'=>['usd_rate'=>'numeric(15,6) CHECK (usd_rate>0)'],
+            'cash_registers'=>['opening_usd','input_usd','output_usd','balance_usd','actual_usd'=>'numeric(15,2)','difference_usd'=>'numeric(15,2)'],
+            'articles'=>['portion_unit'=>'varchar(2)','portion_size'=>'integer','bundle_qty'=>'integer'],
+            'sale_items'=>['sold_name'=>'varchar(255)'],
+            'cash_inputs'=>['amount_usd'],
+            'cash_outputs'=>['amount_usd'],
+            'sales'=>['usd_rate'=>'numeric(15,6)','net_usd'=>'numeric(15,2)','paid_usd'=>'numeric(15,2)','change_usd'=>'numeric(15,2)']
+        ] as $table=>$fields){
+            foreach ($fields as $key=>$type){
+                if(is_int($key)){ $key=$type; $type='numeric(15,2) NOT NULL DEFAULT 0'; }
+                if(!Illuminate\Support\Facades\Schema::hasColumn($table,$key)){
+                    DB::statement("ALTER TABLE public.$table ADD COLUMN $key $type");
+                }
+            }
+        }
+    });
+    checkDuo(Artisan::call('migrate', ['--path'=>'database/kitunga','--force'=>true,'--no-interaction'=>true]) === 0, 'Migration 05A en echec');
+    checkDuo(Illuminate\Support\Facades\Schema::hasTable('checkout_operations') &&
+        Illuminate\Support\Facades\Schema::hasColumns('sales',['cancelled_by','cancelled_at','cancellation_reason']), 'Schema 05A incomplet');
+    echo "05A OK : protections actives\n";
+    echo "EQUIPE OK : 1 organisation, ".count($members)." comptes, FC et USD\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "DUO STOP : ".get_class($e)." ".$e->getFile().":".$e->getLine()." ".(get_class($e)===RuntimeException::class?$e->getMessage():'Verifier le schema et les variables')."\n");
     exit(1);

@@ -4,6 +4,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Article;
+use App\Support\CheckoutOperation;
 use App\Models\CashInput;
 use App\Models\Category;
 use App\Models\Sale;
@@ -20,7 +21,7 @@ class SaleController extends Controller
     public function __construct()
     {
         $this->middleware('permission:sales.view')->only(['index', 'show']);
-        $this->middleware('permission:sales.create')->only(['create', 'store', 'pos']);
+        $this->middleware('permission:sales.create')->only(['create', 'store', 'pos', 'resolve']);
         $this->middleware('permission:sales.edit')->only(['edit', 'update']);
         $this->middleware('permission:sales.delete')->only('destroy');
     }
@@ -39,8 +40,8 @@ class SaleController extends Controller
         $sales = $salesQuery
             ->when($request->search, function ($query, $search) {
                 $query->where(function ($builder) use ($search) {
-                    $builder->where('reference', 'like', "%{$search}%")
-                        ->orWhere('customer_name', 'like', "%{$search}%");
+                    $builder->where('reference', config('database.default') === 'pgsql' ? 'ilike' : 'like', "%{$search}%")
+                        ->orWhere('customer_name', config('database.default') === 'pgsql' ? 'ilike' : 'like', "%{$search}%");
                 });
             })
             ->when($request->status, function ($query, $status) {
@@ -77,24 +78,45 @@ class SaleController extends Controller
         return Inertia::render('Sales/POS', [
             'articles' => Article::active()
                 ->where('current_stock', '>', 0)
+                ->when(config('duo.enabled'), fn($q) => $q->where(fn($d) => $d->whereNull('expiration_date')
+                    ->orWhereDate('expiration_date','>=',today())))
                 ->with('category')
                 ->get(),
             'categories' => Category::active()->get(['id', 'name']),
+            'usdRate'=>$user->organization->usd_rate,
             'cashRegister' => $cashRegister,
             'hasCashRegister' => $cashRegister !== null,
         ]);
     }
 
+    public function resolve(Request $request): RedirectResponse
+    {
+        abort_unless(config('duo.enabled'),404);
+        $id = strtolower($request->validate(['operation_id'=>'required|uuid'])['operation_id']);
+        $user = $request->user();
+        $sale = DB::transaction(function () use ($id,$user) {
+            $ticket = CheckoutOperation::find($user,$id,null);
+            if (!$ticket) CheckoutOperation::record($user,$id,null,null);
+            return $ticket;
+        },3);
+        return $sale ? redirect()->route('sales.show',$sale)
+            : redirect()->route('sales.pos')->with('success','Aucune vente enregistrée. Tentative bloquée. Vérifiez les espèces avant de recommencer.');
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'items' => 'required|array|min:1',
+            'operation_id' => config('duo.enabled') ? 'required|uuid' : 'nullable|uuid',
+            'register_id' => config('duo.enabled') ? 'required|integer|min:1' : 'nullable|integer',
+            'items' => 'required|array|min:1|max:200',
             'items.*.article_id' => 'required|integer|distinct|exists:articles,id',
-            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|integer|min:1|max:2147483647',
             'items.*.quantity_type' => 'required|in:PACK,UNIT',
             'items.*.unit_price' => 'required|numeric|min:0',
             'payment_method' => 'required|in:CASH,CARD,MOBILE,CREDIT,OTHER',
             'amount_paid' => 'required|numeric|min:0',
+            'currency'=>'sometimes|in:CDF,USD',
+            'rate'=>['nullable','regex:/^\d{1,9}(\.\d{1,6})?$/D'],
             'discount' => 'nullable|numeric|min:0',
             'customer_name' => 'nullable|string|max:255',
             'customer_phone' => 'nullable|string|max:50',
@@ -102,17 +124,27 @@ class SaleController extends Controller
         ]);
 
         $user = auth()->user();
-        $cashRegister = $user->getOpenCashRegister();
+        $cashRegister = config('duo.enabled') ? null : $user->getOpenCashRegister();
 
-        if (! $cashRegister) {
+        if (! $cashRegister && !config('duo.enabled')) {
             return back()->with('error', 'Une caisse doit etre ouverte avant de finaliser une vente.');
         }
 
         $sale = DB::transaction(function () use ($validated, $user, $cashRegister): Sale {
             if (config('duo.enabled')) {
                 $reject = static fn(string $msg) => throw \Illuminate\Validation\ValidationException::withMessages(['vente'=>$msg]);
-                $register = \App\Models\CashRegister::where('user_id',$user->id)->lockForUpdate()->findOrFail($cashRegister->id);
-                if (!$register->is_open) {
+                $id = strtolower($validated['operation_id']);
+                $digest = CheckoutOperation::digest($validated);
+                $existing = CheckoutOperation::find($user,$id,$digest);
+                if ($existing) return $existing;
+                $active = \App\Models\User::whereKey($user->id)->where('organization_id',$user->organization_id)
+                    ->where('is_active',true)->sharedLock()->first();
+                abort_unless($active,403);
+                $cashRegister = \App\Models\CashRegister::where('user_id',$user->id)
+                    ->where('organization_id',$user->organization_id)->whereDate('date',today())
+                    ->lockForUpdate()->find($validated['register_id']);
+                if (!$cashRegister) $reject('Caisse différente ou journée terminée. Actualisez la page.');
+                if (!$cashRegister->is_open) {
                     $reject('Caisse fermée. Vérifiez votre caisse.');
                 }
                 $lines = $validated['items'];
@@ -127,20 +159,42 @@ class SaleController extends Controller
                     if (!$product || $product->unit_type !== $line['quantity_type'] || $product->current_stock < $line['quantity']) {
                         $reject('Vérifiez le stock et le conditionnement des articles.');
                     }
-                    if ((float)$line['unit_price'] !== (float)$product->price) {
+                    if ($product->expiration_date && $product->expiration_date->lt(today())) {
+                        $reject('Article périmé : '.$product->name.'. Retirez-le du panier.');
+                    }
+                    if (!preg_match('/^\d{1,13}(\.\d{1,2})?$/D',(string)$line['unit_price']) ||
+                        bccomp((string)$line['unit_price'],(string)$product->price,2)!==0) {
                         $reject('Prix modifié. Actualisez le catalogue.');
                     }
                     $validated['items'][$i]['unit_price'] = $product->price;
                     $sum = bcadd($sum, bcmul((string)$line['quantity'], $product->price, 2), 2);
                 }
                 $discount = $validated['discount'] ?? 0;
-                if (($user->isSeller() && (float)$discount !== 0.0) || (float)$discount > (float)$sum ||
-                    !preg_match('/^\d{1,13}(\.\d{1,2})?$/D',(string)$discount) ||
+                if (($validated['currency']??'CDF')==='USD') {
+                    $rate=DB::table('organizations')->where('id',$user->organization_id)->sharedLock()->value('usd_rate');
+                    if (!$rate || empty($validated['rate']) || bccomp($rate,$validated['rate'],6)!==0 ||
+                        $validated['payment_method']!=='CASH') $reject('Taux absent ou modifié. Actualisez la page.');
+                    if (!preg_match('/^\d{1,13}(\.\d{1,2})?$/D',(string)$discount) ||
+                        !preg_match('/^\d{1,13}(\.\d{1,2})?$/D',(string)$validated['amount_paid'])) $reject('Montant invalide.');
+                    $net=bcsub($sum,(string)$discount,2);
+                    $due=bcadd(bcdiv($net,$rate,3),'0.005',2);
+                    $paid=(string)$validated['amount_paid'];
+                    if(bccomp($due,'0',2)<=0 || bccomp($paid,$due,2)<0) $reject('Montant en dollars insuffisant ou nul.');
+                    $dollars=['usd_rate'=>$rate,'paid_usd'=>$paid,'net_usd'=>$due,'change_usd'=>bcsub($paid,$due,2)];
+                    $validated['amount_paid']=$net;
+                }
+                if (!preg_match('/^\d{1,13}(\.\d{1,2})?$/D',(string)$discount) ||
+                    ($user->isSeller() && bccomp((string)$discount,'0',2)!==0) || bccomp((string)$discount,$sum,2)>=0 ||
                     !preg_match('/^\d{1,13}(\.\d{1,2})?$/D',(string)$validated['amount_paid']) ||
                     bccomp((string)$validated['amount_paid'],bcsub($sum,(string)$discount,2),2)<0 ||
                     $validated['payment_method']==='CREDIT') {
                     $reject('Vérifiez la remise et encaissez le montant total.');
                 }
+                if ($validated['payment_method'] !== 'CASH' &&
+                    bccomp((string)$validated['amount_paid'],bcsub($sum,(string)$discount,2),2)!==0) {
+                    $reject('Hors espèces, saisissez le montant exact.');
+                }
+                if (bccomp($sum,'9999999999999.99',2)>0) $reject('Total hors limite.');
             }
             $sale = Sale::create([
                 'subtotal' => 0,
@@ -166,6 +220,7 @@ class SaleController extends Controller
                 $subtotal += $itemSubtotal;
 
                 SaleItem::create([
+                    ...(config('duo.enabled') ? ['sold_name'=>$article->name] : []),
                     'sale_id' => $sale->id,
                     'article_id' => $item['article_id'],
                     'quantity' => $item['quantity'],
@@ -211,32 +266,44 @@ class SaleController extends Controller
                     : max(0, $validated['amount_paid'] - $netTotal),
             ]);
 
+            if (config('duo.enabled')) CheckoutOperation::record($user,$id,$sale,$digest);
+            if(isset($dollars)) $sale->forceFill($dollars)->save();
+            if (config('duo.enabled') && $sale->payment_method !== 'CASH') {
+                return $sale;
+            }
+            if (config('duo.enabled')) {
+                $balance = isset($dollars) ? $cashRegister->balance_usd : $cashRegister->expected_balance;
+                if (bccomp(bcadd((string)$balance,isset($dollars)?$due:$netTotal,2),'9999999999999.99',2)>0)
+                    $reject('Solde de caisse hors limite.');
+            }
             CashInput::create([
                 'cash_register_id' => $cashRegister->id,
                 'sale_id' => $sale->id,
                 'user_id' => $user->id,
-                'amount' => $sale->total_amount,
+                'amount' => isset($dollars)?0:$sale->total_amount,
+                ...(isset($dollars)?['amount_usd'=>$due]:[]),
                 'source' => CashInput::SOURCE_SALE,
                 'reference' => $sale->reference,
             ]);
 
             return $sale;
-        });
+        },3);
 
         return redirect()->route('sales.show', $sale)
-            ->with('success', 'Vente enregistree avec succes.');
+            ->with('success', $sale->is_cancelled ? 'Ticket déjà annulé. Aucun nouvel encaissement.' : 'Vente enregistrée.');
     }
 
     public function show(Sale $sale): Response
     {
         $this->authorizeView($sale);
 
+        if (auth()->user()->isAdmin()) $sale->makeVisible(['cancelled_by','cancellation_reason']);
         return Inertia::render('Sales/Show', [
             'sale' => $sale->load(['user', 'items.article', 'cashRegister']),
         ]);
     }
 
-    public function cancel(Sale $sale): RedirectResponse
+    public function cancel(Request $request, Sale $sale): RedirectResponse
     {
         abort_unless(auth()->user()?->can('sales.edit'), 403);
 
@@ -245,19 +312,36 @@ class SaleController extends Controller
         }
 
         if (config('duo.enabled')) {
-            return DB::transaction(function () use ($sale) {
+            $reason = $request->validate(['reason'=>'required|string|min:3|max:255'])['reason'];
+            return DB::transaction(function () use ($sale,$reason) {
                 $register = \App\Models\CashRegister::lockForUpdate()->findOrFail($sale->cash_register_id);
                 $locked = Sale::lockForUpdate()->findOrFail($sale->id);
                 if (!$register->is_open || $locked->is_cancelled) {
                     return back()->with('error', 'Caisse clôturée ou vente déjà annulée.');
                 }
-                $input = CashInput::where('sale_id',$locked->id)->where('source', CashInput::SOURCE_SALE)->sole();
+                $ids = $locked->items()->pluck('article_id')->unique();
+                $products = Article::whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get();
+                abort_unless($products->count()===$ids->count(),409);
+                $locked->load('items.article');
+                foreach ($locked->items as $item) {
+                    if ((int)$products->firstWhere('id',$item->article_id)->current_stock + $item->getStockQuantity() > 2147483647)
+                        return back()->with('error','Annulation impossible : stock maximal dépassé.');
+                }
+                $locked->forceFill(['cancelled_by'=>auth()->id(),'cancelled_at'=>now(),'cancellation_reason'=>$reason]);
+                $input = CashInput::where('sale_id',$locked->id)->where('source', CashInput::SOURCE_SALE)->first();
+                if (!$input && $locked->payment_method !== 'CASH') {
+                    $locked->cancel();
+                    return back()->with('success','Vente annulée. Traitez le remboursement auprès du prestataire.');
+                }
+                if (!$input) return back()->with('error','Écriture de caisse introuvable.');
+                if (bccomp((string)$input->amount_usd,(string)$register->balance_usd,2)>0 ||
+                    bccomp($input->amount,$register->expected_balance,2)>0) return back()->with('error','Solde insuffisant pour rembourser.');
                 $locked->cancel();
                 \App\Models\CashOutput::create(['cash_register_id'=>$register->id,'user_id'=>auth()->id(),
-                    'amount'=>$input->amount,'reason'=>'Annulation vente','reference'=>$locked->reference]);
+                    'amount'=>$input->amount,'amount_usd'=>$input->amount_usd,'reason'=>$reason,'reference'=>$locked->reference]);
                 $register->recalculate();
                 return back()->with('success', 'Vente annulée et caisse ajustée.');
-            });
+            },3);
         }
         $sale->cancel();
 

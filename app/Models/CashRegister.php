@@ -18,7 +18,7 @@ class CashRegister extends Model
         'organization_id',
         'user_id',
         'date',
-        'opening_balance',
+        'opening_balance','opening_usd','balance_usd',
         'total_input',
         'total_output',
         'expected_balance',
@@ -108,6 +108,12 @@ class CashRegister extends Model
             $this->difference = $this->actual_balance - $this->expected_balance;
         }
 
+        if(config('duo.enabled')){
+            $this->input_usd=$this->inputs()->sum('amount_usd');
+            $this->output_usd=$this->outputs()->sum('amount_usd');
+            $this->balance_usd=bcsub(bcadd((string)$this->opening_usd,(string)$this->input_usd,2),(string)$this->output_usd,2);
+            $this->expected_balance=bcsub(bcadd($this->opening_balance,$this->total_input,2),$this->total_output,2);
+        }
         $this->save();
     }
 

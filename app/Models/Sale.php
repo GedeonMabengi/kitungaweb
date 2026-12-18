@@ -40,6 +40,13 @@ class Sale extends Model
         'change_amount' => 'decimal:2',
     ];
 
+    protected $hidden = ['cancelled_by','cancellation_reason'];
+
+    // A USD ticket also carries its FC valuation. Count only the settlement currency.
+    public const SETTLEMENTS = 'COUNT(*) AS count,
+        COALESCE(SUM(CASE WHEN net_usd IS NULL THEN total_amount ELSE 0 END), 0) AS fc,
+        COALESCE(SUM(net_usd), 0) AS usd';
+
     const STATUS_PENDING = 'PENDING';
     const STATUS_PARTIAL = 'PARTIAL';
     const STATUS_PAID = 'PAID';

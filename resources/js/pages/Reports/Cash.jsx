@@ -1,3 +1,4 @@
+import { usd } from '@/components/Dollars';
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowDownLeft,
@@ -39,11 +40,11 @@ export default function ReportsCash({
                     <div className="max-w-3xl">
                         <span className="app-badge">Rapports caisse</span>
                         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-                            Flux et clotures de caisse
+                            Flux et clôtures de caisse
                         </h1>
                         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
                             Analyse des ouvertures, entrees, sorties et ecarts
-                            de cloture sur la periode retenue.
+                            de clôture sur la période retenue.
                         </p>
                     </div>
                     <Link
@@ -56,6 +57,13 @@ export default function ReportsCash({
             }
         >
             <Head title="Rapports caisse" />
+            <section className="app-card mb-4">
+                <h2 className="font-bold">Dollars · période sélectionnée</h2>
+                <div className="mt-3 flex flex-wrap gap-5 text-sm">
+                    {Object.entries({opening_usd:'Ouvertures',input_usd:'Entrées',output_usd:'Sorties',actual_usd:'Clôtures',difference_usd:'Écarts'}).map(([key,label])=>
+                        <p key={key}>{label} <strong>{usd(totals[key])}</strong></p>)}
+                </div>
+            </section>
 
             <div className="space-y-6">
                 <form
@@ -123,7 +131,7 @@ export default function ReportsCash({
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <p className="text-sm text-slate-500">
-                                    Entrees
+                                    Entrées
                                 </p>
                                 <p className="mt-3 text-xl font-extrabold text-emerald-700">
                                     {formatCurrency(totals.inputs)}
@@ -185,7 +193,7 @@ export default function ReportsCash({
                                             <p className="text-sm text-slate-500">
                                                 {register.user?.name ||
                                                     'Utilisateur'}{' '}
-                                                � {register.status}
+                                                · {register.status}
                                             </p>
                                         </div>
                                         <div className="grid gap-3 text-sm text-slate-600 sm:grid-cols-4">
@@ -197,17 +205,17 @@ export default function ReportsCash({
                                                     {formatCurrency(
                                                         register.opening_balance,
                                                     )}
-                                                </p>
+                                                <span className="block text-sm text-blue-800">{usd(register.opening_usd)}</span></p>
                                             </div>
                                             <div>
                                                 <p className="text-slate-500">
-                                                    Entrees
+                                                    Entrées
                                                 </p>
                                                 <p className="font-semibold text-emerald-700">
                                                     {formatCurrency(
                                                         register.total_input,
                                                     )}
-                                                </p>
+                                                <span className="block text-sm text-blue-800">{usd(register.input_usd)}</span></p>
                                             </div>
                                             <div>
                                                 <p className="text-slate-500">
@@ -217,7 +225,7 @@ export default function ReportsCash({
                                                     {formatCurrency(
                                                         register.total_output,
                                                     )}
-                                                </p>
+                                                <span className="block text-sm text-blue-800">{usd(register.output_usd)}</span></p>
                                             </div>
                                             <div>
                                                 <p className="text-slate-500">
@@ -227,7 +235,7 @@ export default function ReportsCash({
                                                     {formatCurrency(
                                                         register.difference,
                                                     )}
-                                                </p>
+                                                <span className="block text-sm text-blue-800">{usd(register.difference_usd)}</span></p>
                                             </div>
                                         </div>
                                     </div>
@@ -235,7 +243,7 @@ export default function ReportsCash({
                             ))
                         ) : (
                             <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
-                                Aucune caisse sur la periode.
+                                Aucune caisse sur la période.
                             </div>
                         )}
                     </div>

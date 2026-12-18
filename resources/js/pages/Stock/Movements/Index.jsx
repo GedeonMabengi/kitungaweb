@@ -1,3 +1,4 @@
+import { unit } from '@/lib/retail';
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowRightLeft, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
@@ -126,7 +127,7 @@ export default function StockMovementsIndex({
                                 <tr className="text-left text-xs font-semibold tracking-[0.2em] text-slate-400 uppercase">
                                     <th className="px-4 py-4">Article</th>
                                     <th className="px-4 py-4">Type</th>
-                                    <th className="px-4 py-4">Quantite</th>
+                                    <th className="px-4 py-4">Quantité</th>
                                     <th className="px-4 py-4">Avant</th>
                                     <th className="px-4 py-4">Apres</th>
                                     <th className="px-4 py-4">Utilisateur</th>
@@ -143,8 +144,7 @@ export default function StockMovementsIndex({
                                                     </div>
                                                     <div>
                                                         <p className="font-semibold text-slate-950">
-                                                            {movement.article
-                                                                ?.name || '-'}
+                                                            <Link className="text-blue-800 underline" href={'/stock/movements/'+movement.id}>{movement.article?.name || 'Détail'}</Link>
                                                         </p>
                                                         <p className="text-sm text-slate-500">
                                                             {movement.reason ||
@@ -160,7 +160,7 @@ export default function StockMovementsIndex({
                                             </td>
                                             <td className="px-4 py-4 text-sm font-semibold text-slate-950">
                                                 {movement.quantity}{' '}
-                                                {movement.quantity_type}
+                                                × {unit(movement.article)}
                                             </td>
                                             <td className="px-4 py-4 text-sm text-slate-600">
                                                 {movement.stock_before}

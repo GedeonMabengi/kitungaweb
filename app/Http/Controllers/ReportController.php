@@ -67,15 +67,16 @@ class ReportController extends Controller
             $salesQuery->where('user_id', $user->id);
         }
 
+        $metrics = config('duo.enabled') ? Sale::SETTLEMENTS : 'COUNT(*) as count, SUM(total_amount) as total';
         $salesByDay = (clone $salesQuery)
-            ->selectRaw('DATE(created_at) as date, COUNT(*) as count, SUM(total_amount) as total')
+            ->selectRaw('DATE(created_at) as date, ' . $metrics)
             ->groupBy('date')
             ->orderBy('date')
             ->get();
 
         $salesByUser = (clone $salesQuery)
             ->with('user:id,name')
-            ->selectRaw('user_id, COUNT(*) as count, SUM(total_amount) as total')
+            ->selectRaw('user_id, ' . $metrics)
             ->groupBy('user_id')
             ->get();
 
@@ -85,8 +86,8 @@ class ReportController extends Controller
             ->where('sales.payment_status', Sale::STATUS_PAID)
             ->whereBetween('sales.created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59'])
             ->when(! $user->hasRole('admin'), fn ($query) => $query->where('sales.user_id', $user->id))
-            ->selectRaw('articles.id, articles.name, SUM(sale_items.quantity) as total_quantity, SUM(sale_items.subtotal) as total_revenue')
-            ->groupBy('articles.id', 'articles.name')
+            ->selectRaw('articles.id, articles.name, articles.portion_unit, articles.portion_size, articles.unit_type, articles.units_per_pack, SUM(sale_items.quantity) as total_quantity, SUM(sale_items.subtotal) as total_revenue')
+            ->groupBy('articles.id','articles.name','articles.portion_unit','articles.portion_size','articles.unit_type','articles.units_per_pack')
             ->orderByDesc('total_revenue')
             ->limit(10)
             ->get();
@@ -102,7 +103,7 @@ class ReportController extends Controller
             'salesByUser' => $salesByUser,
             'topArticles' => $topArticles,
             'recentSales' => $recentSales,
-            'totals' => [
+            'totals' => config('duo.enabled') ? (clone $salesQuery)->selectRaw($metrics)->toBase()->first() : [
                 'count' => (clone $salesQuery)->count(),
                 'amount' => (clone $salesQuery)->sum('total_amount'),
             ],
@@ -143,11 +144,11 @@ class ReportController extends Controller
 
         $movementsSummary = StockMovement::query()
             ->betweenDates($startDate . ' 00:00:00', $endDate . ' 23:59:59')
-            ->selectRaw('movement_type, COUNT(*) as count, SUM(quantity) as total_quantity')
+            ->selectRaw('movement_type, COUNT(*) as count')
             ->groupBy('movement_type')
             ->get();
 
-        $recentMovements = StockMovement::with('article:id,name', 'user:id,name')
+        $recentMovements = StockMovement::with('article:id,name,portion_unit,portion_size,unit_type,units_per_pack', 'user:id,name')
             ->betweenDates($startDate . ' 00:00:00', $endDate . ' 23:59:59')
             ->latest()
             ->take(10)
@@ -194,6 +195,16 @@ class ReportController extends Controller
             'difference' => $dailySummary->sum('difference'),
         ];
 
+        if (config('duo.enabled')) {
+            $totals = [];
+            foreach (['opening'=>'opening_balance','inputs'=>'total_input','outputs'=>'total_output',
+                'closing'=>'actual_balance','difference'=>'difference','opening_usd'=>'opening_usd',
+                'input_usd'=>'input_usd','output_usd'=>'output_usd','actual_usd'=>'actual_usd',
+                'difference_usd'=>'difference_usd'] as $label=>$column) {
+                $totals[$label] = $dailySummary->reduce(fn($sum,$row) =>
+                    bcadd($sum, (string)($row->{$column} ?? 0), 2), '0.00');
+            }
+        }
         return Inertia::render('Reports/Cash', [
             'dailySummary' => $dailySummary,
             'totals' => $totals,

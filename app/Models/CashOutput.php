@@ -15,7 +15,7 @@ class CashOutput extends Model
         'organization_id',
         'cash_register_id',
         'user_id',
-        'amount',
+        'amount','amount_usd',
         'reason',
         'beneficiary',
         'reference',

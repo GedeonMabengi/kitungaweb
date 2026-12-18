@@ -13,6 +13,7 @@ class SaleItem extends Model
 
     protected $fillable = [
         'organization_id',
+        'sold_name',
         'sale_id',
         'article_id',
         'quantity',

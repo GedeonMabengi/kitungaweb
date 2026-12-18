@@ -9,7 +9,6 @@ use App\Models\StockMovement;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,7 +28,7 @@ class ArticleController extends Controller
         if (config('duo.enabled') && $request->user()->isSeller()) {
             return Inertia::render('Sales/Stock', [
                 'articles' => Article::active()->orderBy('name')->get([
-                    'id','name','sku','barcode','price','current_stock','unit_type'
+                    'id','name','sku','barcode','price','current_stock','unit_type','portion_unit','portion_size','bundle_qty','units_per_pack'
                 ]),
             ]);
         }
@@ -84,24 +83,33 @@ class ArticleController extends Controller
                 Rule::exists('categories', 'id')->where('organization_id', $organizationId),
             ],
             'description' => 'nullable|string',
-            'price' => 'required|numeric|min:0',
-            'cost_price' => 'nullable|numeric|min:0',
+            'price' => ['required', 'numeric', 'regex:/^\d{1,13}(\.\d{1,2})?$/D'],
+            'cost_price' => ['nullable', 'numeric', 'regex:/^\d{1,13}(\.\d{1,2})?$/D'],
             'unit_type' => 'required|in:PACK,UNIT',
-            'units_per_pack' => 'required_if:unit_type,PACK|nullable|integer|min:1',
-            'unit_price' => 'nullable|numeric|min:0',
-            'initial_quantity' => 'required|integer|min:0',
-            'alert_threshold' => 'required|integer|min:0',
+            'units_per_pack' => 'required_if:unit_type,PACK|nullable|integer|min:1|max:1000000',
+            'portion_unit' => 'nullable|in:g,ml,cm',
+            'portion_size' => 'required_with:portion_unit|nullable|integer|min:1|max:1000000',
+            'bundle_qty' => 'nullable|integer|min:2|max:1000000',
+            'unit_price' => ['nullable', 'numeric', 'regex:/^\d{1,13}(\.\d{1,2})?$/D'],
+            'initial_quantity' => 'required|integer|min:0|max:2147483647',
+            'alert_threshold' => 'required|integer|min:0|max:2147483647',
             'expiration_date' => 'nullable|date|after:today',
-            'image' => 'nullable|image|max:2048',
+            'image' => 'prohibited',
             'is_active' => 'boolean',
             'allow_unit_sale' => 'boolean',
-            'barcode' => 'nullable|string|unique:articles',
+            'barcode' => 'nullable|string|max:255|unique:articles',
         ]);
 
-        if ($request->hasFile('image')) {
-            $validated['image'] = $request->file('image')->store('articles', 'public');
+        if ($validated['unit_type']==='PACK' && (isset($validated['portion_unit']) || isset($validated['bundle_qty']))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['unit_type'=>'Un pack fermé ne se vend pas au détail.']);
         }
-
+        if (isset($validated['portion_unit'],$validated['bundle_qty'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['bundle_qty'=>'Le carton est réservé aux pièces.']);
+        }
+        if (!isset($validated['portion_unit'])) $validated['portion_size']=null;
+        if ($validated['unit_type']==='UNIT') $validated['units_per_pack']=null;
+        $validated['allow_unit_sale']=false;
+        $validated['unit_price']=null;
         $validated['current_stock'] = $validated['initial_quantity'];
 
         DB::transaction(function () use ($validated): void {
@@ -122,7 +130,7 @@ class ArticleController extends Controller
         });
 
         return redirect()->route('articles.index')
-            ->with('success', 'Article cree avec succes.');
+            ->with('success', 'Article créé avec succès.');
     }
 
     public function show(Article $article): Response
@@ -135,8 +143,8 @@ class ArticleController extends Controller
                 ->take(20)
                 ->get(),
             'salesStats' => [
-                'total_sold' => $article->saleItems()->sum('quantity'),
-                'total_revenue' => $article->saleItems()->sum('subtotal'),
+                'total_sold' => $article->saleItems()->whereHas('sale', fn($q) => $q->paid())->sum('quantity'),
+                'total_revenue' => $article->saleItems()->whereHas('sale', fn($q) => $q->paid())->sum('subtotal'),
             ],
         ]);
     }
@@ -160,31 +168,33 @@ class ArticleController extends Controller
                 Rule::exists('categories', 'id')->where('organization_id', $organizationId),
             ],
             'description' => 'nullable|string',
-            'price' => 'required|numeric|min:0',
-            'cost_price' => 'nullable|numeric|min:0',
+            'price' => ['required', 'numeric', 'regex:/^\d{1,13}(\.\d{1,2})?$/D'],
+            'cost_price' => ['nullable', 'numeric', 'regex:/^\d{1,13}(\.\d{1,2})?$/D'],
             'unit_type' => 'required|in:PACK,UNIT',
-            'units_per_pack' => 'required_if:unit_type,PACK|nullable|integer|min:1',
-            'unit_price' => 'nullable|numeric|min:0',
-            'alert_threshold' => 'required|integer|min:0',
+            'units_per_pack' => 'required_if:unit_type,PACK|nullable|integer|min:1|max:1000000',
+            'portion_unit' => 'nullable|in:g,ml,cm',
+            'portion_size' => 'required_with:portion_unit|nullable|integer|min:1|max:1000000',
+            'bundle_qty' => 'nullable|integer|min:2|max:1000000',
+            'unit_price' => ['nullable', 'numeric', 'regex:/^\d{1,13}(\.\d{1,2})?$/D'],
+            'alert_threshold' => 'required|integer|min:0|max:2147483647',
             'expiration_date' => 'nullable|date',
-            'image' => 'nullable|image|max:2048',
+            'image' => 'prohibited',
             'is_active' => 'boolean',
             'allow_unit_sale' => 'boolean',
-            'barcode' => 'nullable|string|unique:articles,barcode,' . $article->id,
+            'barcode' => 'nullable|string|max:255|unique:articles,barcode,' . $article->id,
         ]);
 
-        if ($request->hasFile('image')) {
-            if ($article->image) {
-                Storage::disk('public')->delete($article->image);
+        foreach (['unit_type','portion_unit','portion_size','units_per_pack'] as $key) {
+            if (array_key_exists($key,$validated) && (string)$validated[$key] !== (string)$article->{$key}) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['unit_type'=>'Unité de stock protégée. Créez une nouvelle référence.']);
             }
-
-            $validated['image'] = $request->file('image')->store('articles', 'public');
         }
-
+        if ($article->unit_type==='PACK' || $article->portion_unit) unset($validated['bundle_qty']);
+        unset($validated['unit_price'],$validated['allow_unit_sale']);
         $article->update($validated);
 
         return redirect()->route('articles.index')
-            ->with('success', 'Article mis a jour avec succes.');
+            ->with('success', 'Article mis à jour avec succès.');
     }
 
     public function destroy(Article $article): RedirectResponse
@@ -193,14 +203,10 @@ class ArticleController extends Controller
             return back()->with('error', 'Impossible de supprimer un article avec un historique de ventes.');
         }
 
-        if ($article->image) {
-            Storage::disk('public')->delete($article->image);
-        }
-
         $article->delete();
 
         return redirect()->route('articles.index')
-            ->with('success', 'Article supprime avec succes.');
+            ->with('success', 'Article supprimé avec succès.');
     }
 
     public function adjustStock(Request $request, Article $article): RedirectResponse
@@ -216,29 +222,8 @@ class ArticleController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $stockBefore = $article->current_stock;
+        \App\Support\StockEntry::apply($article->id, $validated);
 
-        if ($validated['movement_type'] === 'IN') {
-            $article->adjustStock($validated['quantity'], $validated['quantity_type']);
-        } elseif ($validated['movement_type'] === 'OUT') {
-            $article->adjustStock(-$validated['quantity'], $validated['quantity_type']);
-        } else {
-            $article->update(['current_stock' => $validated['quantity']]);
-        }
-
-        StockMovement::create([
-            'article_id' => $article->id,
-            'user_id' => auth()->id(),
-            'movement_type' => $validated['movement_type'],
-            'quantity' => $validated['quantity'],
-            'quantity_type' => $validated['quantity_type'],
-            'stock_before' => $stockBefore,
-            'stock_after' => $article->fresh()->current_stock,
-            'reason' => $validated['reason'],
-            'reference' => $validated['reference'] ?? null,
-            'notes' => $validated['notes'] ?? null,
-        ]);
-
-        return back()->with('success', 'Stock ajuste avec succes.');
+        return back()->with('success', 'Stock ajusté avec succès.');
     }
 }

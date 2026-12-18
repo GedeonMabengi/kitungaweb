@@ -1,3 +1,4 @@
+import { usd } from '@/components/Dollars';
 import { Head, Link, router } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import Pagination from '@/components/Pagination';
@@ -110,7 +111,7 @@ export default function CashIndex({ registers, filters, canViewAll }) {
                                                 {formatCurrency(
                                                     register.opening_balance,
                                                 )}
-                                            </p>
+                                            <span className="block text-sm text-blue-800">{usd(register.opening_usd)}</span></p>
                                         </div>
                                         <div>
                                             <p className="text-slate-500">
@@ -120,7 +121,7 @@ export default function CashIndex({ registers, filters, canViewAll }) {
                                                 {formatCurrency(
                                                     register.expected_balance,
                                                 )}
-                                            </p>
+                                            <span className="block text-sm text-blue-800">{usd(register.balance_usd)}</span></p>
                                         </div>
                                         <div>
                                             <p className="text-slate-500">
@@ -132,7 +133,7 @@ export default function CashIndex({ registers, filters, canViewAll }) {
                                                           register.actual_balance,
                                                       )
                                                     : '-'}
-                                            </p>
+                                            <span className="block text-sm text-blue-800">{usd(register.actual_usd)}</span></p>
                                         </div>
                                     </div>
                                     <Link

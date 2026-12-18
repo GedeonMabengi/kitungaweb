@@ -20,7 +20,7 @@ class DashboardNavigation
                 'hidden_for_roles' => [],
             ],
             [
-                'name' => 'Categories',
+                'name' => 'Catégories',
                 'href' => route('categories.index'),
                 'icon' => 'box',
                 'permission' => 'categories.view',
@@ -34,14 +34,14 @@ class DashboardNavigation
                 'hidden_for_roles' => [],
             ],
             [
-                'name' => 'Mouvements Stock',
+                'name' => 'Mouvements de stock',
                 'href' => route('stock.movements.index'),
                 'icon' => 'box',
                 'permission' => 'stock.movements.view',
                 'hidden_for_roles' => [],
             ],
             [
-                'name' => 'Point de Vente',
+                'name' => 'Point de vente',
                 'href' => route('sales.pos'),
                 'icon' => 'shopping-cart',
                 'permission' => 'sales.create',
@@ -136,6 +136,9 @@ class DashboardNavigation
             }),
         ));
         if (config('duo.enabled')) {
+            if ($user->isOrganizationOwner()) {
+                $entries[] = ['name'=>'Équipe et taux','href'=>route('equipe.index'),'icon'=>'users'];
+            }
             $entries[] = ['name'=>'Toutes les caisses','href'=>route('cash.index'),'icon'=>'banknote'];
         }
         return $entries;

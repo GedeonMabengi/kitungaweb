@@ -3,6 +3,7 @@ import { Receipt, Search } from 'lucide-react';
 import { useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import Pagination from '@/components/Pagination';
+import { usd } from '@/components/Dollars';
 import { useOrganizationCurrency } from '@/lib/currency';
 import salesRoutes from '@/routes/sales';
 
@@ -65,35 +66,35 @@ export default function SalesIndex({ sales, filters, canViewAll }) {
                             <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-slate-400" />
                             <input
                                 type="text"
-                                value={search}
+                                aria-label="Rechercher une vente" value={search}
                                 onChange={(event) =>
                                     setSearch(event.target.value)
                                 }
-                                placeholder="Reference ou client..."
+                                placeholder="Référence ou client..."
                                 className="app-input pl-11"
                             />
                         </label>
 
                         <select
-                            value={status}
+                            aria-label="Statut de vente" value={status}
                             onChange={(event) => setStatus(event.target.value)}
                             className="app-select"
                         >
                             <option value="">Tous les statuts</option>
                             <option value="PAID">Payee</option>
                             <option value="PENDING">En attente</option>
-                            <option value="CANCELLED">Annulee</option>
+                            <option value="CANCELLED">Annulée</option>
                         </select>
 
                         <select
-                            value={paymentMethod}
+                            aria-label="Mode de paiement" value={paymentMethod}
                             onChange={(event) =>
                                 setPaymentMethod(event.target.value)
                             }
                             className="app-select"
                         >
                             <option value="">Tous les paiements</option>
-                            <option value="CASH">Especes</option>
+                            <option value="CASH">Espèces</option>
                             <option value="CARD">Carte</option>
                             <option value="MOBILE">Mobile money</option>
                             <option value="CREDIT">Credit</option>
@@ -135,7 +136,7 @@ export default function SalesIndex({ sales, filters, canViewAll }) {
                                             {sale.payment_status}
                                         </span>
                                         <span className="text-lg font-extrabold text-slate-950">
-                                            {formatCurrency(sale.total_amount)}
+                                            {sale.net_usd != null ? usd(sale.net_usd) : formatCurrency(sale.total_amount)}
                                         </span>
                                     </div>
                                 </div>

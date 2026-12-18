@@ -1,536 +1,675 @@
+import { stock, unit, quantity } from '@/lib/retail';
+import { usd } from '@/components/Dollars';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import {
-    CreditCard,
-    Minus,
-    Package,
-    Plus,
-    ScanSearch,
-    ShoppingCart,
-    Trash2,
-    Wallet,
-} from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ShoppingCart, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { useOrganizationCurrency } from '@/lib/currency';
 import cashRoutes from '@/routes/cash';
 import salesRoutes from '@/routes/sales';
 
 function resolveUnitPrice(article, quantityType) {
-    if (quantityType === 'PACK') {
-        return Number(article.price || 0);
-    }
-
-    if (article.unit_type === 'PACK') {
-        return Number(
-            article.unit_price ||
-                Number(article.price || 0) /
-                    Number(article.units_per_pack || 1),
-        );
-    }
-
+  if (quantityType === 'PACK') {
     return Number(article.price || 0);
+  }
+
+  if (article.unit_type === 'PACK') {
+    return Number(
+      article.unit_price ||
+        Number(article.price || 0) / Number(article.units_per_pack || 1),
+    );
+  }
+
+  return Number(article.price || 0);
 }
 
 export default function POS({
-    articles,
-    categories,
-    cashRegister,
-    hasCashRegister,
+  articles,
+  categories,
+  cashRegister,
+  usdRate,
+  hasCashRegister,
 }) {
-    const { duo, auth } = usePage().props;
-    const seller = duo && auth?.user?.roles?.some(role => role.name === 'vendeur');
-    const { formatCurrency } = useOrganizationCurrency();
-    const [search, setSearch] = useState('');
-    const [selectedCategory, setSelectedCategory] = useState('');
-    const [cart, setCart] = useState([]);
-    const [paymentMethod, setPaymentMethod] = useState('CASH');
-    const [amountPaid, setAmountPaid] = useState('');
-    const [discount, setDiscount] = useState(0);
-    const [customerName, setCustomerName] = useState('');
-    const [customerPhone, setCustomerPhone] = useState('');
-    const [processing, setProcessing] = useState(false);
+  const { duo, auth } = usePage().props;
+  const seller =
+    duo && auth?.user?.roles?.some((role) => role.name === 'vendeur');
+  const { formatCurrency } = useOrganizationCurrency();
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [cart, setCart] = useState([]);
+  const [currency, setCurrency] = useState('CDF');
+  const dollars = currency === 'USD';
+  const [paymentMethod, setPaymentMethod] = useState('CASH');
+  const [amountPaid, setAmountPaid] = useState('');
+  const [discount, setDiscount] = useState(0);
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [processing, setProcessing] = useState(false);
 
-    const filteredArticles = useMemo(() => {
-        return articles.filter((article) => {
-            const matchesSearch =
-                article.name.toLowerCase().includes(search.toLowerCase()) ||
-                article.sku?.toLowerCase().includes(search.toLowerCase()) ||
-                article.barcode?.toLowerCase().includes(search.toLowerCase());
-            const matchesCategory =
-                !selectedCategory ||
-                String(article.category_id) === String(selectedCategory);
-
-            return matchesSearch && matchesCategory;
-        });
-    }, [articles, search, selectedCategory]);
-
-    const subtotal = useMemo(() => {
-        return cart.reduce(
-            (sum, item) => sum + item.quantity * item.unit_price,
-            0,
-        );
-    }, [cart]);
-
-    const total = useMemo(() => {
-        return subtotal - Number(discount || 0);
-    }, [discount, subtotal]);
-
-    const change = useMemo(() => {
-        return Math.max(0, Number(amountPaid || 0) - total);
-    }, [amountPaid, total]);
-
-    const addToCart = (
-        article,
-        quantityType = article.unit_type === 'PACK' ? 'PACK' : 'UNIT',
-    ) => {
-        setCart((currentCart) => {
-            const existingIndex = currentCart.findIndex(
-                (item) =>
-                    item.article_id === article.id &&
-                    item.quantity_type === quantityType,
-            );
-
-            if (existingIndex >= 0) {
-                return currentCart.map((item, index) =>
-                    index === existingIndex
-                        ? { ...item, quantity: item.quantity + 1 }
-                        : item,
-                );
-            }
-
-            return [
-                ...currentCart,
-                {
-                    article_id: article.id,
-                    article,
-                    quantity: 1,
-                    quantity_type: quantityType,
-                    unit_price: resolveUnitPrice(article, quantityType),
-                },
-            ];
-        });
-    };
-
-    const updateQuantity = (index, delta) => {
-        setCart((currentCart) => {
-            const updated = [...currentCart];
-            updated[index] = {
-                ...updated[index],
-                quantity: updated[index].quantity + delta,
-            };
-
-            return updated[index].quantity <= 0
-                ? updated.filter((_, itemIndex) => itemIndex !== index)
-                : updated;
-        });
-    };
-
-    const removeFromCart = (index) => {
-        setCart((currentCart) =>
-            currentCart.filter((_, itemIndex) => itemIndex !== index),
-        );
-    };
-
-    const submitSale = () => {
-        if (cart.length === 0) {
-            window.alert('Le panier est vide.');
-            return;
-        }
-
-        if (Number(amountPaid || 0) + 0.00001 < total) {
-            window.alert('Le montant paye est insuffisant.');
-            return;
-        }
-
-        setProcessing(true);
-
-        router.post(
-            salesRoutes.store.url(),
-            {
-                items: cart.map((item) => ({
-                    article_id: item.article_id,
-                    quantity: item.quantity,
-                    quantity_type: item.quantity_type,
-                    unit_price: item.unit_price,
-                })),
-                payment_method: paymentMethod,
-                amount_paid: Number(amountPaid || 0),
-                discount: Number(discount || 0),
-                customer_name: customerName,
-                customer_phone: customerPhone,
-            },
-            {
-                onSuccess: () => {
-                    setCart([]);
-                    setAmountPaid('');
-                    setDiscount(0);
-                    setCustomerName('');
-                    setCustomerPhone('');
-                },
-                onFinish: () => setProcessing(false),
-            },
-        );
-    };
-
-    return (
-        <AuthenticatedLayout
-            header={
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="max-w-3xl">
-                        <span className="app-badge">Point de vente</span>
-                        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-                            Nouvelle vente
-                        </h1>
-                        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                            Recherchez un article par nom, référence ou code-barres.
-                        </p>
-                    </div>
-                    <div className="rounded-3xl bg-slate-950 px-4 py-3 text-white shadow-lg">
-                        <p className="text-xs text-slate-300">Fond d’ouverture</p>
-                        <p className="mt-1 text-xl font-extrabold">
-                            {hasCashRegister
-                                ? formatCurrency(cashRegister?.opening_balance)
-                                : 'Indisponible'}
-                        </p>
-                    </div>
-                </div>
-            }
-        >
-            <Head title="Point de vente" />
-
-            {!hasCashRegister ? (
-                <section className="app-shell-bg overflow-hidden p-6 sm:p-8">
-                    <div className="mx-auto max-w-2xl text-center">
-                        <div className="mx-auto inline-flex rounded-3xl bg-amber-100 p-4 text-amber-700">
-                            <ShoppingCart className="h-8 w-8" />
-                        </div>
-                        <h2 className="mt-6 text-3xl font-extrabold tracking-tight text-slate-950">
-                            Ouvre une caisse avant de vendre
-                        </h2>
-                        <p className="mt-3 text-sm leading-7 text-slate-600 sm:text-base">
-                            Ouvrez votre caisse du jour pour encaisser une vente.
-                        </p>
-                        <Link
-                            href={cashRoutes.dashboard()}
-                            className="app-button-accent mt-6"
-                        >
-                            Aller à la caisse
-                        </Link>
-                    </div>
-                </section>
-            ) : (
-                <div className="grid gap-6 xl:grid-cols-[1.25fr_0.75fr]">
-                    <section className="space-y-6">
-                        <div className="app-card">
-                            <div className="grid gap-4 lg:grid-cols-[1fr_220px]">
-                                <label className="relative block">
-                                    <ScanSearch className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                                    <input
-                                        type="text"
-                                        value={search}
-                                        onChange={(event) =>
-                                            setSearch(event.target.value)
-                                        }
-                                        placeholder="Nom, SKU, code-barres..."
-                                        className="app-input pl-11"
-                                    />
-                                </label>
-                                <select
-                                    value={selectedCategory}
-                                    onChange={(event) =>
-                                        setSelectedCategory(event.target.value)
-                                    }
-                                    className="app-select"
-                                >
-                                    <option value="">Toutes categories</option>
-                                    {categories.map((category) => (
-                                        <option
-                                            key={category.id}
-                                            value={category.id}
-                                        >
-                                            {category.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        </div>
-
-                        <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-                            {filteredArticles.map((article) => (
-                                <article key={article.id} className="app-card">
-                                    <div className="flex items-start justify-between gap-4">
-                                        <div>
-                                            <p className="text-lg font-bold text-slate-950">
-                                                {article.name}
-                                            </p>
-                                            <p className="mt-1 text-sm text-slate-500">
-                                                {article.category?.name ||
-                                                    'Sans categorie'}
-                                            </p>
-                                        </div>
-                                        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                                            Stock {article.current_stock}
-                                        </span>
-                                    </div>
-
-                                    <div className="mt-5 grid gap-3">
-                                        <div className="rounded-2xl bg-slate-50 p-4">
-                                            <p className="text-xs tracking-wide text-slate-400 uppercase">
-                                                Prix
-                                            </p>
-                                            <p className="mt-2 text-xl font-extrabold text-slate-950">
-                                                {formatCurrency(article.price)}
-                                            </p>
-                                            {article.unit_type === 'PACK' &&
-                                            !duo && article.allow_unit_sale ? (
-                                                <p className="mt-1 text-sm text-slate-500">
-                                                    Unite:{' '}
-                                                    {formatCurrency(
-                                                        resolveUnitPrice(
-                                                            article,
-                                                            'UNIT',
-                                                        ),
-                                                    )}
-                                                </p>
-                                            ) : null}
-                                        </div>
-
-                                        <div className="flex gap-3">
-                                            <button
-                                                type="button"
-                                                className="app-button-primary flex-1"
-                                                onClick={() =>
-                                                    addToCart(
-                                                        article,
-                                                        article.unit_type ===
-                                                            'PACK'
-                                                            ? 'PACK'
-                                                            : 'UNIT',
-                                                    )
-                                                }
-                                            >
-                                                <Package className="mr-2 h-4 w-4" />
-                                                {article.unit_type === 'PACK'
-                                                    ? 'Ajouter pack'
-                                                    : 'Ajouter'}
-                                            </button>
-
-                                            {article.unit_type === 'PACK' &&
-                                            !duo && article.allow_unit_sale ? (
-                                                <button
-                                                    type="button"
-                                                    className="app-button-secondary flex-1"
-                                                    onClick={() =>
-                                                        addToCart(
-                                                            article,
-                                                            'UNIT',
-                                                        )
-                                                    }
-                                                >
-                                                    Ajouter unite
-                                                </button>
-                                            ) : null}
-                                        </div>
-                                    </div>
-                                </article>
-                            ))}
-                        </div>
-                    </section>
-
-                    <aside className="space-y-6">
-                        <div className="app-card sticky top-4">
-                            <div className="flex items-center justify-between gap-4">
-                                <div>
-                                    <p className="text-sm font-semibold tracking-[0.2em] text-slate-400 uppercase">
-                                        Panier
-                                    </p>
-                                    <h2 className="mt-2 text-2xl font-extrabold text-slate-950">
-                                        {cart.length} article(s)
-                                    </h2>
-                                </div>
-                                <div className="rounded-2xl bg-amber-100 p-3 text-amber-700">
-                                    <ShoppingCart className="h-5 w-5" />
-                                </div>
-                            </div>
-
-                            <div className="mt-5 space-y-3">
-                                {cart.length > 0 ? (
-                                    cart.map((item, index) => (
-                                        <div
-                                            key={`${item.article_id}-${item.quantity_type}`}
-                                            className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4"
-                                        >
-                                            <div className="flex items-start justify-between gap-4">
-                                                <div>
-                                                    <p className="font-semibold text-slate-950">
-                                                        {item.article.name}
-                                                    </p>
-                                                    <p className="mt-1 text-sm text-slate-500">
-                                                        {item.quantity_type} -{' '}
-                                                        {formatCurrency(
-                                                            item.unit_price,
-                                                        )}
-                                                    </p>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    className="rounded-xl border border-rose-200 p-2 text-rose-600 transition hover:bg-rose-50"
-                                                    onClick={() =>
-                                                        removeFromCart(index)
-                                                    }
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                </button>
-                                            </div>
-
-                                            <div className="mt-4 flex items-center justify-between">
-                                                <div className="flex items-center gap-2">
-                                                    <button
-                                                        type="button"
-                                                        className="rounded-xl border border-slate-200 p-2 text-slate-700"
-                                                        onClick={() =>
-                                                            updateQuantity(
-                                                                index,
-                                                                -1,
-                                                            )
-                                                        }
-                                                    >
-                                                        <Minus className="h-4 w-4" />
-                                                    </button>
-                                                    <span className="min-w-10 text-center font-semibold text-slate-950">
-                                                        {item.quantity}
-                                                    </span>
-                                                    <button
-                                                        type="button"
-                                                        className="rounded-xl border border-slate-200 p-2 text-slate-700"
-                                                        onClick={() =>
-                                                            updateQuantity(
-                                                                index,
-                                                                1,
-                                                            )
-                                                        }
-                                                    >
-                                                        <Plus className="h-4 w-4" />
-                                                    </button>
-                                                </div>
-                                                <p className="font-bold text-slate-950">
-                                                    {formatCurrency(
-                                                        item.quantity *
-                                                            item.unit_price,
-                                                    )}
-                                                </p>
-                                            </div>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
-                                        Le panier est vide.
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="mt-6 space-y-4 border-t border-slate-200 pt-6">
-                                <div className="grid gap-4">
-                                    <input
-                                        type="text"
-                                        value={customerName}
-                                        onChange={(event) =>
-                                            setCustomerName(event.target.value)
-                                        }
-                                        className="app-input"
-                                        placeholder="Nom du client"
-                                    />
-                                    <input
-                                        type="text"
-                                        value={customerPhone}
-                                        onChange={(event) =>
-                                            setCustomerPhone(event.target.value)
-                                        }
-                                        className="app-input"
-                                        placeholder="Telephone"
-                                    />
-                                    <select
-                                        value={paymentMethod}
-                                        onChange={(event) =>
-                                            setPaymentMethod(event.target.value)
-                                        }
-                                        className="app-select"
-                                    >
-                                        <option value="CASH">Especes</option>
-                                        <option value="CARD">Carte</option>
-                                        <option value="MOBILE">
-                                            Mobile money
-                                        </option>
-                                        {!duo && <option value="CREDIT">Crédit</option>}
-                                        <option value="OTHER">Autre</option>
-                                    </select>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        hidden={seller} disabled={seller} style={seller ? {display:"none"} : undefined} value={discount}
-                                        onChange={(event) =>
-                                            setDiscount(event.target.value)
-                                        }
-                                        className="app-input"
-                                        placeholder="Remise"
-                                    />
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={amountPaid}
-                                        onChange={(event) =>
-                                            setAmountPaid(event.target.value)
-                                        }
-                                        className="app-input"
-                                        placeholder="Montant paye"
-                                    />
-                                </div>
-
-                                <div className="rounded-3xl bg-slate-950 p-5 text-white">
-                                    <div className="flex items-center justify-between text-sm text-slate-300">
-                                        <span>Sous-total</span>
-                                        <span>{formatCurrency(subtotal)}</span>
-                                    </div>
-                                    <div className="mt-2 flex items-center justify-between text-sm text-slate-300">
-                                        <span>Remise</span>
-                                        <span>{formatCurrency(discount)}</span>
-                                    </div>
-                                    <div className="mt-2 flex items-center justify-between text-sm text-slate-300">
-                                        <span>Rendu</span>
-                                        <span>{formatCurrency(change)}</span>
-                                    </div>
-                                    <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-4">
-                                        <span className="text-sm tracking-[0.2em] text-slate-400 uppercase">
-                                            Total
-                                        </span>
-                                        <span className="text-2xl font-extrabold">
-                                            {formatCurrency(total)}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    className="app-button-accent w-full"
-                                    disabled={processing}
-                                    onClick={submitSale}
-                                >
-                                    {paymentMethod === 'CASH' ? (
-                                        <Wallet className="mr-2 h-4 w-4" />
-                                    ) : (
-                                        <CreditCard className="mr-2 h-4 w-4" />
-                                    )}
-                                    {processing
-                                        ? 'Validation...'
-                                        : 'Valider la vente'}
-                                </button>
-                            </div>
-                        </div>
-                    </aside>
-                </div>
-            )}
-        </AuthenticatedLayout>
+  const storageKey =
+    'kitunga.05a.pending.' + auth?.user?.organization_id + '.' + auth?.user?.id;
+  const busy = useRef(false);
+  const [pending, setPending] = useState('');
+  const [online, setOnline] = useState(true);
+  const [notice, setNotice] = useState('');
+  function pendingId() {
+    try {
+      return localStorage.getItem(storageKey) || '';
+    } catch {
+      return 'blocked';
+    }
+  }
+  useEffect(() => {
+    function refresh() {
+      setOnline(navigator.onLine);
+      setPending(duo ? pendingId() : '');
+    }
+    refresh();
+    const events = ['online', 'offline', 'storage', 'pageshow', 'focus'];
+    events.forEach((e) => window.addEventListener(e, refresh));
+    return () => events.forEach((e) => window.removeEventListener(e, refresh));
+  }, [storageKey, duo]);
+  function clearPending(id) {
+    try {
+      if (pendingId() === id) localStorage.removeItem(storageKey);
+      setPending(pendingId());
+    } catch {
+      setPending('blocked');
+    }
+  }
+  function finish() {
+    busy.current = false;
+    setProcessing(false);
+  }
+  function verify() {
+    if (busy.current || !online || !pending || pending === 'blocked') return;
+    busy.current = true;
+    setProcessing(true);
+    router.post(
+      '/sales/resolve',
+      { operation_id: pending },
+      {
+        onSuccess: (page) => {
+          if (page.props.sale?.id || page.props.flash?.success) {
+            clearPending(pending);
+            if (!page.props.sale?.id) setNotice(page.props.flash.success);
+          }
+        },
+        onFinish: finish,
+      },
     );
+  }
+
+  const filteredArticles = useMemo(() => {
+    return articles.filter((article) => {
+      const matchesSearch =
+        article.name.toLowerCase().includes(search.toLowerCase()) ||
+        article.sku?.toLowerCase().includes(search.toLowerCase()) ||
+        article.barcode?.toLowerCase().includes(search.toLowerCase());
+      const matchesCategory =
+        !selectedCategory ||
+        String(article.category_id) === String(selectedCategory);
+
+      return matchesSearch && matchesCategory;
+    });
+  }, [articles, search, selectedCategory]);
+
+  const subtotal = useMemo(() => {
+    return cart.reduce((sum, item) => sum + item.quantity * item.unit_price, 0);
+  }, [cart]);
+
+  const total = useMemo(() => {
+    return subtotal - Number(discount || 0);
+  }, [discount, subtotal]);
+
+  const due =
+    dollars && usdRate
+      ? dollarDue(total, usdRate)
+      : Math.round(total * 100) / 100;
+  const change = Math.max(0, Number(amountPaid || 0) - due);
+
+  const addToCart = (
+    article,
+    quantityType = article.unit_type === 'PACK' ? 'PACK' : 'UNIT',
+    amount = 1,
+  ) => {
+    setCart((currentCart) => {
+      const existingIndex = currentCart.findIndex(
+        (item) =>
+          item.article_id === article.id && item.quantity_type === quantityType,
+      );
+
+      if (existingIndex >= 0) {
+        if (
+          duo &&
+          Number(currentCart[existingIndex].quantity) + amount >
+            Number(article.current_stock)
+        )
+          return currentCart;
+        return currentCart.map((item, index) =>
+          index === existingIndex
+            ? { ...item, quantity: Number(item.quantity) + amount }
+            : item,
+        );
+      }
+
+      return [
+        ...currentCart,
+        {
+          article_id: article.id,
+          article,
+          quantity: amount,
+          quantity_type: quantityType,
+          unit_price: resolveUnitPrice(article, quantityType),
+        },
+      ];
+    });
+  };
+
+  const updateQuantity = (index, delta) => {
+    setCart((currentCart) => {
+      const updated = [...currentCart];
+      if (
+        duo &&
+        delta > 0 &&
+        updated[index].quantity >= Number(updated[index].article.current_stock)
+      )
+        return currentCart;
+      updated[index] = {
+        ...updated[index],
+        quantity: Number(updated[index].quantity) + delta,
+      };
+
+      return updated[index].quantity <= 0
+        ? updated.filter((_, itemIndex) => itemIndex !== index)
+        : updated;
+    });
+  };
+
+  const removeFromCart = (index) => {
+    setCart((currentCart) =>
+      currentCart.filter((_, itemIndex) => itemIndex !== index),
+    );
+  };
+
+  const submitSale = () => {
+    if (processing || busy.current || !online) return;
+    if (duo && pendingId()) {
+      setPending(pendingId());
+      return;
+    }
+    if (!Number.isFinite(total) || total <= 0)
+      return window.alert('Le total doit être positif.');
+    if (!hasCashRegister)
+      return window.alert('Ouvrez votre caisse avant de vendre.');
+    if (
+      cart.some(
+        (i) =>
+          !Number.isInteger(i.quantity) ||
+          i.quantity < 1 ||
+          i.quantity > Number(i.article.current_stock),
+      )
+    ) {
+      window.alert('Vérifiez les quantités du panier et le stock disponible.');
+      return;
+    }
+    if (cart.length === 0) {
+      window.alert('Le panier est vide.');
+      return;
+    }
+
+    if (
+      (dollars && (!usdRate || due <= 0)) ||
+      Number(amountPaid || 0) + 0.00001 < due
+    ) {
+      window.alert('Le montant payé est insuffisant.');
+      return;
+    }
+
+    let id;
+    if (duo) {
+      try {
+        id = crypto.randomUUID();
+        localStorage.setItem(storageKey, id);
+        if (pendingId() !== id) throw new Error();
+        setPending(id);
+      } catch {
+        setPending('blocked');
+        return;
+      }
+    }
+    busy.current = true;
+    setNotice('');
+    setProcessing(true);
+
+    router.post(
+      salesRoutes.store.url(),
+      {
+        ...(duo ? { operation_id: id, register_id: cashRegister.id } : {}),
+        items: cart.map((item) => ({
+          article_id: item.article_id,
+          quantity: item.quantity,
+          quantity_type: item.quantity_type,
+          unit_price: item.unit_price,
+        })),
+        payment_method: paymentMethod,
+        currency,
+        rate: dollars ? usdRate : null,
+        amount_paid: Number(amountPaid || 0),
+        discount: Number(discount || 0),
+        customer_name: customerName,
+        customer_phone: customerPhone,
+      },
+      {
+        onSuccess: (page) => {
+          if (duo && !page.props.sale?.id) return;
+          if (duo) clearPending(id);
+          if (page.props.flash?.error) return;
+          setCart([]);
+          setAmountPaid('');
+          setDiscount(0);
+          setCustomerName('');
+          setCustomerPhone('');
+        },
+        onError: (errors) => {
+          if (duo && !errors.operation_id) clearPending(id);
+        },
+        onFinish: finish,
+      },
+    );
+  };
+
+  const [basket, setBasket] = useState(false);
+  const options = useRef(null);
+  const money = dollars ? usd : formatCurrency;
+  const missing = Math.max(
+    0,
+    Math.round((due - Number(amountPaid)) * 100) / 100,
+  );
+  const invalid = cart.some(
+    (i) =>
+      !Number.isInteger(i.quantity) ||
+      i.quantity < 1 ||
+      i.quantity > Number(i.article.current_stock),
+  );
+  return (
+    <AuthenticatedLayout
+      header={
+        <div className="k-row k-title">
+          <h1>Nouvelle vente</h1>
+          {hasCashRegister && (
+            <span>
+              Ouverture · {formatCurrency(cashRegister?.opening_balance)} ·{' '}
+              {usd(cashRegister?.opening_usd)}
+            </span>
+          )}
+        </div>
+      }
+    >
+      <Head title="Point de vente" />
+
+      {!online && (
+        <p
+          role="alert"
+          className="mb-3 rounded-xl bg-rose-50 p-4 text-rose-900"
+        >
+          Connexion interrompue. Encaissement suspendu.
+        </p>
+      )}
+      {notice && (
+        <p
+          role="status"
+          className="mb-3 rounded-xl bg-blue-50 p-4 text-blue-900"
+        >
+          {notice}
+        </p>
+      )}
+      {pending && !processing && (
+        <section role="alert" className="app-card mb-4 border-amber-400">
+          {pending === 'blocked' ? (
+            <p>
+              Stockage sécurisé indisponible. Vérifiez le dernier ticket et
+              autorisez le stockage du navigateur avant de vendre.
+            </p>
+          ) : (
+            <>
+              <h2 className="font-bold">Vente à vérifier</h2>
+              <p className="my-2">
+                Ne faites pas payer le client une deuxième fois. Retrouvez le
+                ticket ou confirmez que la vente n’a pas été enregistrée.
+              </p>
+              <button
+                type="button"
+                disabled={!online}
+                className="app-button-primary"
+                onClick={verify}
+              >
+                Vérifier la vente
+              </button>
+            </>
+          )}
+        </section>
+      )}
+      {!hasCashRegister ? (
+        <section className="app-shell-bg overflow-hidden p-6 sm:p-8">
+          <div className="mx-auto max-w-2xl text-center">
+            <div className="mx-auto inline-flex rounded-3xl bg-amber-100 p-4 text-amber-700">
+              <ShoppingCart className="h-8 w-8" />
+            </div>
+            <h2 className="mt-6 text-3xl font-extrabold tracking-tight text-slate-950">
+              Ouvre une caisse avant de vendre
+            </h2>
+            <p className="mt-3 text-sm leading-7 text-slate-600 sm:text-base">
+              Ouvrez votre caisse du jour pour encaisser une vente.
+            </p>
+            <Link
+              href={cashRoutes.dashboard()}
+              className="app-button-accent mt-6"
+            >
+              Aller à la caisse
+            </Link>
+          </div>
+        </section>
+      ) : (
+        <div className="k-pos" data-pane={basket ? 'basket' : 'catalog'}>
+          <nav aria-label="Vente">
+            <button aria-pressed={!basket} onClick={() => setBasket(false)}>
+              Articles
+            </button>
+            <button aria-pressed={basket} onClick={() => setBasket(true)}>
+              Panier ({cart.length}) · {money(due)}
+            </button>
+          </nav>
+          <section className="k-products">
+            <div className="k-row">
+              <input
+                type="search"
+                placeholder="Nom, référence, code-barres"
+                aria-label="Recherche"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <select
+                aria-label="Catégorie"
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+              >
+                <option value="">Toutes catégories</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="k-list">
+              {!filteredArticles.length && <p>Aucun article trouvé.</p>}
+              {filteredArticles.map((a) => {
+                const left =
+                  Number(a.current_stock) -
+                  Number(
+                    cart.find((i) => i.article_id === a.id)?.quantity || 0,
+                  );
+                return (
+                  <article key={a.id}>
+                    <strong>{a.name}</strong>
+                    <small>
+                      {a.category?.name || 'Sans catégorie'} · {stock(a)}
+                    </small>
+                    <b>
+                      {formatCurrency(a.price)} / {unit(a)}
+                    </b>
+                    <div className="k-row">
+                      {Number(a.bundle_qty) > 1 && (
+                        <button
+                          disabled={left < a.bundle_qty}
+                          onClick={() =>
+                            addToCart(a, 'UNIT', Number(a.bundle_qty))
+                          }
+                        >
+                          + Carton de {a.bundle_qty}
+                        </button>
+                      )}
+                      {a.unit_type === 'PACK' && !duo && a.allow_unit_sale && (
+                        <button onClick={() => addToCart(a, 'UNIT')}>
+                          + Unité ·{' '}
+                          {formatCurrency(resolveUnitPrice(a, 'UNIT'))}
+                        </button>
+                      )}
+                      <button
+                        className="k-blue"
+                        disabled={left < 1}
+                        onClick={() => addToCart(a)}
+                      >
+                        +{' '}
+                        {a.unit_type === 'PACK'
+                          ? '1 pack'
+                          : a.portion_unit
+                            ? unit(a)
+                            : '1 pièce'}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+          <aside className="k-basket">
+            <div className="k-row">
+              <strong>Panier · {cart.length} réf.</strong>
+              <button onClick={() => options.current.showModal()}>
+                {customerName || customerPhone ? 'Client ✓' : 'Client'}
+                {!seller &&
+                  (Number(discount)
+                    ? ' · −' + formatCurrency(discount)
+                    : ' / remise')}
+              </button>
+            </div>
+            <dialog ref={options} aria-label="Options de la vente">
+              <form method="dialog">
+                <strong>Informations facultatives</strong>
+                <label>
+                  Nom du client
+                  <input
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Téléphone
+                  <input
+                    type="tel"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                  />
+                </label>
+                {!seller && (
+                  <label>
+                    Remise en FC
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={discount}
+                      onChange={(e) => setDiscount(e.target.value)}
+                    />
+                  </label>
+                )}
+                <button className="k-blue">Retour au panier</button>
+              </form>
+            </dialog>
+            <div
+              className="k-lines"
+              tabIndex={0}
+              aria-label="Articles du panier"
+            >
+              {!cart.length && <p>Ajoutez un article pour commencer.</p>}
+              {cart.map((i, j) => (
+                <article key={i.article_id + '-' + i.quantity_type}>
+                  <div className="k-row">
+                    <strong>{i.article.name}</strong>
+                    <b>{formatCurrency(i.quantity * i.unit_price)}</b>
+                  </div>
+                  <div className="k-row">
+                    <small>
+                      {quantity(i.article, i.quantity)} ·{' '}
+                      {formatCurrency(i.unit_price)} / {unit(i.article)}
+                    </small>
+                    <button
+                      aria-label={'Diminuer ' + i.article.name}
+                      onClick={() => updateQuantity(j, -1)}
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      aria-label={'Quantité ' + i.article.name}
+                      min="1"
+                      max={i.article.current_stock}
+                      step="1"
+                      value={i.quantity}
+                      onChange={(e) => {
+                        const value =
+                          e.target.value === '' ? '' : Number(e.target.value);
+                        if (
+                          value === '' ||
+                          (Number.isInteger(value) &&
+                            value >= 0 &&
+                            value <= i.article.current_stock)
+                        )
+                          setCart((old) =>
+                            old.map((line, k) =>
+                              k === j ? { ...line, quantity: value } : line,
+                            ),
+                          );
+                      }}
+                    />
+                    <button
+                      aria-label={'Augmenter ' + i.article.name}
+                      disabled={i.quantity >= Number(i.article.current_stock)}
+                      onClick={() => updateQuantity(j, 1)}
+                    >
+                      +
+                    </button>
+                    <button
+                      aria-label={'Retirer ' + i.article.name}
+                      onClick={() => removeFromCart(j)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+            <div className="k-pay">
+              <div className="k-row">
+                <select
+                  aria-label="Mode de paiement"
+                  value={paymentMethod}
+                  onChange={(e) => {
+                    setPaymentMethod(e.target.value);
+                    setCurrency('CDF');
+                    setAmountPaid('');
+                  }}
+                >
+                  <option value="CASH">Espèces</option>
+                  <option value="CARD">Carte</option>
+                  <option value="MOBILE">Mobile Money</option>
+                  {!duo && <option value="CREDIT">Crédit</option>}
+                  <option value="OTHER">Autre</option>
+                </select>
+                {['CDF', 'USD'].map((c) => (
+                  <button
+                    key={c}
+                    aria-pressed={c === currency}
+                    disabled={
+                      c === 'USD' && (!usdRate || paymentMethod !== 'CASH')
+                    }
+                    onClick={() => {
+                      if (currency !== c) {
+                        setCurrency(c);
+                        setAmountPaid('');
+                      }
+                    }}
+                  >
+                    {c === 'CDF' ? 'FC' : '$ USD'}
+                  </button>
+                ))}
+              </div>
+              <small>
+                {paymentMethod !== 'CASH'
+                  ? 'Montant exact requis · hors caisse espèces'
+                  : !usdRate
+                    ? 'Dollars indisponibles · taux à définir par le propriétaire'
+                    : '1 $ = ' +
+                      Number(usdRate).toLocaleString('fr-FR', {
+                        maximumFractionDigits: 6,
+                      }) +
+                      ' FC' +
+                      (dollars ? ' · ' + formatCurrency(total) : '')}
+              </small>
+              <div className="k-row">
+                <label htmlFor="received">Reçu en {dollars ? '$' : 'FC'}</label>
+                <input
+                  id="received"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={amountPaid}
+                  onChange={(e) => setAmountPaid(e.target.value)}
+                />
+                <button
+                  disabled={due <= 0}
+                  onClick={() => setAmountPaid(String(due))}
+                >
+                  Exact
+                </button>
+              </div>
+              <div className="k-totals" aria-live="polite">
+                <div>
+                  Total<b>{money(due)}</b>
+                </div>
+                <div>
+                  {missing ? 'Reste à payer' : 'Rendu'}
+                  <b>{money(missing || change)}</b>
+                </div>
+              </div>
+              <button
+                className="k-blue"
+                disabled={
+                  !online ||
+                  processing ||
+                  !!pending ||
+                  due <= 0 ||
+                  !!missing ||
+                  !cart.length ||
+                  invalid ||
+                  Number(discount) < 0 ||
+                  (paymentMethod !== 'CASH' && change > 0.00001)
+                }
+                onClick={submitSale}
+              >
+                {processing
+                  ? 'Vérification…'
+                  : invalid
+                    ? 'Quantité à corriger'
+                    : Number(discount) < 0 || total < 0
+                      ? 'Remise à corriger'
+                      : 'Encaisser'}
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+    </AuthenticatedLayout>
+  );
+}
+
+// Prix en centimes FC, taux en millionièmes. Arrondi commercial au centime USD.
+function dollarDue(total, rate) {
+  const r = BigInt(Math.round(Number(rate) * 1e6));
+  const cents = BigInt(Math.round(total * 100));
+  return Number((cents * 1000000n + r / 2n) / r) / 100;
 }

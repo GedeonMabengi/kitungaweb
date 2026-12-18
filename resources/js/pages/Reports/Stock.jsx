@@ -1,3 +1,4 @@
+import { unit } from '@/lib/retail';
 import { Head, Link, router } from '@inertiajs/react';
 import { AlertTriangle, Archive, Boxes, CalendarClock } from 'lucide-react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
@@ -52,8 +53,8 @@ export default function ReportsStock({
                             Suivi des stocks et alertes
                         </h1>
                         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                            Vision des seuils critiques, peremptions et
-                            mouvements sur la periode choisie.
+                            Vision des seuils critiques, péremptions et
+                            mouvements sur la période choisie.
                         </p>
                     </div>
                     <Link
@@ -135,7 +136,7 @@ export default function ReportsStock({
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <p className="text-sm text-slate-500">
-                                    Expire bientot
+                                    Échéance sous 30 jours
                                 </p>
                                 <p className="mt-3 text-2xl font-extrabold text-slate-950">
                                     {expiringSoon.length}
@@ -180,17 +181,17 @@ export default function ReportsStock({
                                                 {item.movement_type}
                                             </p>
                                             <p className="text-sm text-slate-500">
-                                                {item.count} mouvement(s)
+                                                {({IN:"Entrée",OUT:"Sortie",ADJUSTMENT:"Ajustement",SALE:"Vente",RETURN:"Retour"})[item.movement_type]}
                                             </p>
                                         </div>
                                         <p className="font-bold text-slate-950">
-                                            {item.total_quantity}
+                                            Nombre d’opérations · {item.count}
                                         </p>
                                     </div>
                                 ))
                             ) : (
                                 <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
-                                    Aucun mouvement sur la periode.
+                                    Aucun mouvement sur la période.
                                 </div>
                             )}
                         </div>
@@ -223,7 +224,7 @@ export default function ReportsStock({
                                             </div>
                                             <p className="font-bold text-slate-950">
                                                 {movement.movement_type} -{' '}
-                                                {movement.quantity}
+                                                {movement.quantity} × {unit(movement.article)}
                                             </p>
                                         </div>
                                     </div>
@@ -253,7 +254,7 @@ export default function ReportsStock({
                                             {article.name}
                                         </p>
                                         <p className="text-sm text-slate-500">
-                                            Stock {article.current_stock} /
+                                            Stock ({unit(article)}) {article.current_stock} /
                                             Seuil {article.alert_threshold}
                                         </p>
                                     </div>
@@ -289,7 +290,7 @@ export default function ReportsStock({
                                 ))
                             ) : (
                                 <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
-                                    Aucune peremption proche.
+                                    Aucune péremption proche.
                                 </div>
                             )}
                         </div>

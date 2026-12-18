@@ -30,7 +30,7 @@ class StockMovementController extends Controller
                 $query->where('user_id', $userId);
             })
             ->when($request->start_date && $request->end_date, function ($query) use ($request) {
-                $query->betweenDates($request->start_date, $request->end_date);
+                $query->betweenDates($request->start_date . ' 00:00:00', $request->end_date . ' 23:59:59');
             })
             ->when($request->search, function ($query, $search) {
                 $query->whereHas('article', function ($q) use ($search) {
@@ -58,56 +58,23 @@ class StockMovementController extends Controller
     public function create()
     {
         return Inertia::render('Stock/Movements/Create', [
-            'articles' => Article::active()->get(['id', 'name', 'current_stock', 'unit_type', 'units_per_pack']),
+            'articles' => Article::active()->get(['id', 'name', 'current_stock', 'unit_type', 'units_per_pack', 'portion_unit','portion_size','bundle_qty']),
         ]);
     }
 
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'article_id' => 'required|exists:articles,id',
+            'article_id' => 'required|integer|exists:articles,id',
             'movement_type' => 'required|in:IN,OUT,ADJUSTMENT',
-            'quantity' => 'required|integer|min:1',
+            'quantity' => 'required|integer|min:0',
             'quantity_type' => 'required|in:PACK,UNIT',
             'reason' => 'required|string|max:255',
             'reference' => 'nullable|string|max:255',
             'notes' => 'nullable|string',
         ]);
 
-        $article = Article::findOrFail($validated['article_id']);
-        $stockBefore = $article->current_stock;
-
-        // Calculate quantity change
-        $quantityChange = $validated['quantity'];
-        if ($article->isPack() && $validated['quantity_type'] === 'UNIT') {
-            $quantityChange = $validated['quantity'] / $article->units_per_pack;
-        }
-
-        if ($validated['movement_type'] === 'OUT') {
-            $quantityChange = -$quantityChange;
-        }
-
-        // Update stock
-        if ($validated['movement_type'] === 'ADJUSTMENT') {
-            $article->current_stock = $validated['quantity'];
-        } else {
-            $article->current_stock += $quantityChange;
-        }
-        $article->save();
-
-        // Create movement record
-        StockMovement::create([
-            'article_id' => $article->id,
-            'user_id' => auth()->id(),
-            'movement_type' => $validated['movement_type'],
-            'quantity' => $validated['quantity'],
-            'quantity_type' => $validated['quantity_type'],
-            'stock_before' => $stockBefore,
-            'stock_after' => $article->current_stock,
-            'reason' => $validated['reason'],
-            'reference' => $validated['reference'],
-            'notes' => $validated['notes'],
-        ]);
+        \App\Support\StockEntry::apply($validated['article_id'], $validated);
 
         return redirect()->route('stock.movements.index')
             ->with('success', 'Mouvement de stock enregistré avec succès.');

@@ -1,3 +1,4 @@
+import { stock, unit } from '@/lib/retail';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import stockMovementRoutes from '@/routes/stock/movements';
@@ -13,9 +14,11 @@ export default function StockMovementCreate({ articles }) {
         notes: '',
     });
 
+    const selected = articles.find(a => String(a.id) === String(form.data.article_id));
     const submit = (event) => {
         event.preventDefault();
 
+        form.transform(data=>({...data,quantity_type:selected?.unit_type ?? 'UNIT'}));
         form.post(stockMovementRoutes.store.url());
     };
 
@@ -29,7 +32,7 @@ export default function StockMovementCreate({ articles }) {
                             Mouvement manuel de stock
                         </h1>
                         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                            Saisis une entree, une sortie ou un ajustement
+                            Saisissez une entrée, une sortie ou un ajustement
                             manuel sur un article.
                         </p>
                     </div>
@@ -37,7 +40,7 @@ export default function StockMovementCreate({ articles }) {
                         href={stockMovementRoutes.index()}
                         className="app-button-secondary"
                     >
-                        Retour a l'historique
+                        Retour à l'historique
                     </Link>
                 </div>
             }
@@ -47,10 +50,10 @@ export default function StockMovementCreate({ articles }) {
             <form onSubmit={submit} className="app-card space-y-6">
                 <div className="grid gap-6 md:grid-cols-2">
                     <div>
-                        <label className="mb-2 block text-sm font-semibold text-slate-700">
+                        <label htmlFor="kit-field-1" className="mb-2 block text-sm font-semibold text-slate-700">
                             Article
                         </label>
-                        <select
+                        <select id="kit-field-1"
                             value={form.data.article_id}
                             onChange={(event) =>
                                 form.setData('article_id', event.target.value)
@@ -73,10 +76,10 @@ export default function StockMovementCreate({ articles }) {
                     </div>
 
                     <div>
-                        <label className="mb-2 block text-sm font-semibold text-slate-700">
+                        <label htmlFor="kit-field-2" className="mb-2 block text-sm font-semibold text-slate-700">
                             Type de mouvement
                         </label>
-                        <select
+                        <select id="kit-field-2"
                             value={form.data.movement_type}
                             onChange={(event) =>
                                 form.setData(
@@ -86,19 +89,20 @@ export default function StockMovementCreate({ articles }) {
                             }
                             className="app-select"
                         >
-                            <option value="IN">Entree</option>
+                            <option value="IN">Entrée</option>
                             <option value="OUT">Sortie</option>
                             <option value="ADJUSTMENT">Ajustement</option>
                         </select>
                     </div>
 
                     <div>
-                        <label className="mb-2 block text-sm font-semibold text-slate-700">
-                            Quantite
+                        <label htmlFor="kit-field-3" className="mb-2 block text-sm font-semibold text-slate-700">
+                            Quantité {selected && "en nombre de "+unit(selected)}
                         </label>
-                        <input
+                        <input id="kit-field-3"
                             type="number"
-                            min="1"
+                            min={form.data.movement_type==='ADJUSTMENT'?0:1}
+                            max={form.data.movement_type==='OUT'?selected?.current_stock:undefined}
                             value={form.data.quantity}
                             onChange={(event) =>
                                 form.setData('quantity', event.target.value)
@@ -114,29 +118,16 @@ export default function StockMovementCreate({ articles }) {
                     </div>
 
                     <div>
-                        <label className="mb-2 block text-sm font-semibold text-slate-700">
-                            Unite
-                        </label>
-                        <select
-                            value={form.data.quantity_type}
-                            onChange={(event) =>
-                                form.setData(
-                                    'quantity_type',
-                                    event.target.value,
-                                )
-                            }
-                            className="app-select"
-                        >
-                            <option value="UNIT">Unite</option>
-                            <option value="PACK">Pack</option>
-                        </select>
+                        <span className="block text-sm font-semibold">Stock disponible</span>
+                        <p className="mt-2">{selected ? stock(selected) : 'Sélectionnez un article'}</p>
+                        {form.data.movement_type==='ADJUSTMENT' && <p className="text-sm text-blue-800">Saisissez le stock final compté, y compris zéro.</p>}
                     </div>
 
                     <div>
-                        <label className="mb-2 block text-sm font-semibold text-slate-700">
+                        <label htmlFor="kit-field-4" className="mb-2 block text-sm font-semibold text-slate-700">
                             Motif
                         </label>
-                        <input
+                        <input id="kit-field-4"
                             type="text"
                             value={form.data.reason}
                             onChange={(event) =>
@@ -153,10 +144,10 @@ export default function StockMovementCreate({ articles }) {
                     </div>
 
                     <div>
-                        <label className="mb-2 block text-sm font-semibold text-slate-700">
-                            Reference
+                        <label htmlFor="kit-field-5" className="mb-2 block text-sm font-semibold text-slate-700">
+                            Référence
                         </label>
-                        <input
+                        <input id="kit-field-5"
                             type="text"
                             value={form.data.reference}
                             onChange={(event) =>
@@ -167,10 +158,10 @@ export default function StockMovementCreate({ articles }) {
                     </div>
 
                     <div className="md:col-span-2">
-                        <label className="mb-2 block text-sm font-semibold text-slate-700">
+                        <label htmlFor="kit-field-6" className="mb-2 block text-sm font-semibold text-slate-700">
                             Notes
                         </label>
-                        <textarea
+                        <textarea id="kit-field-6"
                             value={form.data.notes}
                             onChange={(event) =>
                                 form.setData('notes', event.target.value)

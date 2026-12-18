@@ -16,7 +16,7 @@ class CashInput extends Model
         'cash_register_id',
         'sale_id',
         'user_id',
-        'amount',
+        'amount','amount_usd',
         'source',
         'reference',
         'notes',
