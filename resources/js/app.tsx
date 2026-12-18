@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import '../css/app.css';
 import { initializeTheme } from './hooks/use-appearance';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName = import.meta.env.VITE_APP_NAME || 'Kitunga';
 const pages = {
     ...import.meta.glob('./pages/**/*.tsx'),
     ...import.meta.glob('./pages/**/*.jsx'),

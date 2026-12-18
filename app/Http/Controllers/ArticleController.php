@@ -26,6 +26,13 @@ class ArticleController extends Controller
 
     public function index(Request $request): Response
     {
+        if (config('duo.enabled') && $request->user()->isSeller()) {
+            return Inertia::render('Sales/Stock', [
+                'articles' => Article::active()->orderBy('name')->get([
+                    'id','name','sku','barcode','price','current_stock','unit_type'
+                ]),
+            ]);
+        }
         $articles = Article::query()
             ->with('category')
             ->when($request->search, function ($query, $search) {

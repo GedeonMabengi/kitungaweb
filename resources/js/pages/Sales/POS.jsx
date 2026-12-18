@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     CreditCard,
     Minus,
@@ -37,6 +37,8 @@ export default function POS({
     cashRegister,
     hasCashRegister,
 }) {
+    const { duo, auth } = usePage().props;
+    const seller = duo && auth?.user?.roles?.some(role => role.name === 'vendeur');
     const { formatCurrency } = useOrganizationCurrency();
     const [search, setSearch] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('');
@@ -135,7 +137,7 @@ export default function POS({
             return;
         }
 
-        if (Number(amountPaid || 0) < total) {
+        if (Number(amountPaid || 0) + 0.00001 < total) {
             window.alert('Le montant paye est insuffisant.');
             return;
         }
@@ -177,16 +179,14 @@ export default function POS({
                     <div className="max-w-3xl">
                         <span className="app-badge">Point de vente</span>
                         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-                            Encaissement rapide et fluide
+                            Nouvelle vente
                         </h1>
                         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                            Recherche, ajout au panier, calcul du rendu et
-                            validation de vente dans une interface orientee
-                            comptoir.
+                            Recherchez un article par nom, référence ou code-barres.
                         </p>
                     </div>
                     <div className="rounded-3xl bg-slate-950 px-4 py-3 text-white shadow-lg">
-                        <p className="text-xs text-slate-300">Caisse active</p>
+                        <p className="text-xs text-slate-300">Fond d’ouverture</p>
                         <p className="mt-1 text-xl font-extrabold">
                             {hasCashRegister
                                 ? formatCurrency(cashRegister?.opening_balance)
@@ -208,14 +208,13 @@ export default function POS({
                             Ouvre une caisse avant de vendre
                         </h2>
                         <p className="mt-3 text-sm leading-7 text-slate-600 sm:text-base">
-                            Le point de vente reste bloque tant qu'aucune caisse
-                            n'est ouverte pour votre organisation aujourd'hui.
+                            Ouvrez votre caisse du jour pour encaisser une vente.
                         </p>
                         <Link
                             href={cashRoutes.dashboard()}
                             className="app-button-accent mt-6"
                         >
-                            Aller a la caisse
+                            Aller à la caisse
                         </Link>
                     </div>
                 </section>
@@ -283,7 +282,7 @@ export default function POS({
                                                 {formatCurrency(article.price)}
                                             </p>
                                             {article.unit_type === 'PACK' &&
-                                            article.allow_unit_sale ? (
+                                            !duo && article.allow_unit_sale ? (
                                                 <p className="mt-1 text-sm text-slate-500">
                                                     Unite:{' '}
                                                     {formatCurrency(
@@ -317,7 +316,7 @@ export default function POS({
                                             </button>
 
                                             {article.unit_type === 'PACK' &&
-                                            article.allow_unit_sale ? (
+                                            !duo && article.allow_unit_sale ? (
                                                 <button
                                                     type="button"
                                                     className="app-button-secondary flex-1"
@@ -462,14 +461,14 @@ export default function POS({
                                         <option value="MOBILE">
                                             Mobile money
                                         </option>
-                                        <option value="CREDIT">Credit</option>
+                                        {!duo && <option value="CREDIT">Crédit</option>}
                                         <option value="OTHER">Autre</option>
                                     </select>
                                     <input
                                         type="number"
                                         min="0"
                                         step="0.01"
-                                        value={discount}
+                                        hidden={seller} disabled={seller} style={seller ? {display:"none"} : undefined} value={discount}
                                         onChange={(event) =>
                                             setDiscount(event.target.value)
                                         }

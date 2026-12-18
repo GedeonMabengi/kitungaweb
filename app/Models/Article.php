@@ -13,6 +13,15 @@ class Article extends Model
 {
     use BelongsToOrganization, HasFactory, SoftDeletes;
 
+    public function toArray(): array
+    {
+        $data = parent::toArray();
+        if (config('duo.enabled') && auth()->user()?->isSeller()) {
+            unset($data['cost_price']);
+        }
+        return $data;
+    }
+
     protected $fillable = [
         'organization_id',
         'category_id',

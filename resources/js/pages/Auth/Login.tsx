@@ -35,8 +35,8 @@ export default function Login({
 
     return (
         <AuthLayout
-            title="Connexion a votre espace"
-            description="Retrouve votre cockpit commercial avec une connexion simple, rapide et securisee."
+            title="Connexion à votre espace"
+            description="Utilisez les identifiants de votre entreprise."
         >
             <Head title="Connexion" />
 

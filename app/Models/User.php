@@ -29,6 +29,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     protected $casts = [
@@ -112,6 +114,7 @@ class User extends Authenticatable
     {
         return CashRegister::query()
             ->where('organization_id', $this->organization_id)
+            ->when(config('duo.enabled'), fn($q) => $q->where('user_id', $this->id))
             ->where('status', CashRegister::STATUS_OPEN)
             ->whereDate('date', today())
             ->first();
@@ -121,6 +124,7 @@ class User extends Authenticatable
     {
         return CashRegister::query()
             ->where('organization_id', $this->organization_id)
+            ->when(config('duo.enabled'), fn($q) => $q->where('user_id', $this->id))
             ->where('status', CashRegister::STATUS_CLOSED)
             ->whereNotNull('actual_balance')
             ->whereDate('date', '<', today())

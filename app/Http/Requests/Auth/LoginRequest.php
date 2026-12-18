@@ -37,7 +37,7 @@ class LoginRequest extends FormRequest
         $provider = Auth::guard('web')->getProvider();
         $user = $provider->retrieveByCredentials($this->only(Fortify::username(), 'password'));
 
-        if (! $user || ! $provider->validateCredentials($user, ['password' => $this->string('password')->toString()])) {
+        if (! $user || (config('duo.enabled') && !$user->is_active) || ! $provider->validateCredentials($user, ['password' => $this->string('password')->toString()])) {
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([

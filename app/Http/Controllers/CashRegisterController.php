@@ -28,6 +28,7 @@ class CashRegisterController extends Controller
 
         $registers = CashRegister::query()
             ->with('user')
+            ->when(config('duo.enabled') && $user->isSeller(), fn($q) => $q->where('user_id', $user->id))
             ->when($request->status, function ($query, $status) {
                 $query->where('status', $status);
             })
@@ -77,6 +78,10 @@ class CashRegisterController extends Controller
     {
         $user = auth()->user();
 
+        if (config('duo.enabled') && CashRegister::where('user_id', $user->id)->whereDate('date', today())->exists()) {
+            return back()->with('error', 'Une seule ouverture est possible par utilisateur et par jour.');
+        }
+
         if ($user->getOpenCashRegister()) {
             return back()->with('error', 'Une caisse est deja ouverte pour votre organisation aujourd hui.');
         }
@@ -114,7 +119,11 @@ class CashRegisterController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $cashRegister->close((float) $validated['actual_balance'], $validated['notes'] ?? null);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($cashRegister, $validated) {
+            $locked = CashRegister::lockForUpdate()->findOrFail($cashRegister->id);
+            abort_unless($locked->is_open, 409);
+            $locked->close((float)$validated['actual_balance'], $validated['notes'] ?? null);
+        });
 
         return redirect()->route('cash.index')
             ->with('success', 'Caisse cloturee avec succes.');
@@ -191,6 +200,9 @@ class CashRegisterController extends Controller
 
     private function ensureSameOrganization(CashRegister $cashRegister): void
     {
+        if (config('duo.enabled') && auth()->user()->isSeller()) {
+            abort_unless((int)$cashRegister->user_id === (int)auth()->id(), 403);
+        }
         abort_if((int) $cashRegister->organization_id !== (int) auth()->user()->organization_id, 403);
     }
 }

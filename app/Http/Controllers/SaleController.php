@@ -32,7 +32,7 @@ class SaleController extends Controller
         $salesQuery = Sale::query()
             ->with(['user', 'items.article']);
 
-        if (! $user->can('sales.view_all')) {
+        if ((config('duo.enabled') && $user->isSeller()) || ! $user->can('sales.view_all')) {
             $salesQuery->byUser($user->id);
         }
 
@@ -89,7 +89,7 @@ class SaleController extends Controller
     {
         $validated = $request->validate([
             'items' => 'required|array|min:1',
-            'items.*.article_id' => 'required|exists:articles,id',
+            'items.*.article_id' => 'required|integer|distinct|exists:articles,id',
             'items.*.quantity' => 'required|integer|min:1',
             'items.*.quantity_type' => 'required|in:PACK,UNIT',
             'items.*.unit_price' => 'required|numeric|min:0',
@@ -109,7 +109,42 @@ class SaleController extends Controller
         }
 
         $sale = DB::transaction(function () use ($validated, $user, $cashRegister): Sale {
+            if (config('duo.enabled')) {
+                $reject = static fn(string $msg) => throw \Illuminate\Validation\ValidationException::withMessages(['vente'=>$msg]);
+                $register = \App\Models\CashRegister::where('user_id',$user->id)->lockForUpdate()->findOrFail($cashRegister->id);
+                if (!$register->is_open) {
+                    $reject('Caisse fermée. Vérifiez votre caisse.');
+                }
+                $lines = $validated['items'];
+                $ids = array_column($lines,'article_id');
+                $products = Article::active()->whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                if (count($lines) !== $products->count()) {
+                    $reject('Article indisponible ou présent plusieurs fois.');
+                }
+                $sum = '0.00';
+                foreach ($lines as $i=>$line) {
+                    $product = $products->get($line['article_id']);
+                    if (!$product || $product->unit_type !== $line['quantity_type'] || $product->current_stock < $line['quantity']) {
+                        $reject('Vérifiez le stock et le conditionnement des articles.');
+                    }
+                    if ((float)$line['unit_price'] !== (float)$product->price) {
+                        $reject('Prix modifié. Actualisez le catalogue.');
+                    }
+                    $validated['items'][$i]['unit_price'] = $product->price;
+                    $sum = bcadd($sum, bcmul((string)$line['quantity'], $product->price, 2), 2);
+                }
+                $discount = $validated['discount'] ?? 0;
+                if (($user->isSeller() && (float)$discount !== 0.0) || (float)$discount > (float)$sum ||
+                    !preg_match('/^\d{1,13}(\.\d{1,2})?$/D',(string)$discount) ||
+                    !preg_match('/^\d{1,13}(\.\d{1,2})?$/D',(string)$validated['amount_paid']) ||
+                    bccomp((string)$validated['amount_paid'],bcsub($sum,(string)$discount,2),2)<0 ||
+                    $validated['payment_method']==='CREDIT') {
+                    $reject('Vérifiez la remise et encaissez le montant total.');
+                }
+            }
             $sale = Sale::create([
+                'subtotal' => 0,
+                'total_amount' => 0,
                 'user_id' => $user->id,
                 'cash_register_id' => $cashRegister->id,
                 'discount' => $validated['discount'] ?? 0,
@@ -125,7 +160,9 @@ class SaleController extends Controller
 
             foreach ($validated['items'] as $item) {
                 $article = Article::findOrFail($item['article_id']);
-                $itemSubtotal = $item['quantity'] * $item['unit_price'];
+                $itemSubtotal = config('duo.enabled')
+                    ? bcmul((string)$item['quantity'], (string)$item['unit_price'], 2)
+                    : $item['quantity'] * $item['unit_price'];
                 $subtotal += $itemSubtotal;
 
                 SaleItem::create([
@@ -159,12 +196,19 @@ class SaleController extends Controller
                 ]);
             }
 
-            $netTotal = $subtotal - ($validated['discount'] ?? 0);
+            if (config('duo.enabled')) {
+                $subtotal = $sum;
+                $netTotal = bcsub($sum, (string)$discount, 2);
+            } else {
+                $netTotal = $subtotal - ($validated['discount'] ?? 0);
+            }
 
             $sale->update([
                 'subtotal' => $subtotal,
                 'total_amount' => $netTotal,
-                'change_amount' => max(0, $validated['amount_paid'] - $netTotal),
+                'change_amount' => config('duo.enabled')
+                    ? bcsub((string)$validated['amount_paid'], $netTotal, 2)
+                    : max(0, $validated['amount_paid'] - $netTotal),
             ]);
 
             CashInput::create([
@@ -200,6 +244,21 @@ class SaleController extends Controller
             return back()->with('error', 'Cette vente est deja annulee.');
         }
 
+        if (config('duo.enabled')) {
+            return DB::transaction(function () use ($sale) {
+                $register = \App\Models\CashRegister::lockForUpdate()->findOrFail($sale->cash_register_id);
+                $locked = Sale::lockForUpdate()->findOrFail($sale->id);
+                if (!$register->is_open || $locked->is_cancelled) {
+                    return back()->with('error', 'Caisse clôturée ou vente déjà annulée.');
+                }
+                $input = CashInput::where('sale_id',$locked->id)->where('source', CashInput::SOURCE_SALE)->sole();
+                $locked->cancel();
+                \App\Models\CashOutput::create(['cash_register_id'=>$register->id,'user_id'=>auth()->id(),
+                    'amount'=>$input->amount,'reason'=>'Annulation vente','reference'=>$locked->reference]);
+                $register->recalculate();
+                return back()->with('success', 'Vente annulée et caisse ajustée.');
+            });
+        }
         $sale->cancel();
 
         return back()->with('success', 'Vente annulee avec succes.');
@@ -209,7 +268,7 @@ class SaleController extends Controller
     {
         $user = auth()->user();
 
-        if (! $user->can('sales.view_all') && $sale->user_id !== $user->id) {
+        if (((config('duo.enabled') && $user->isSeller()) || ! $user->can('sales.view_all')) && $sale->user_id !== $user->id) {
             abort(403, 'Vous n etes pas autorise a voir cette vente.');
         }
     }

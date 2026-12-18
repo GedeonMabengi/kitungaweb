@@ -181,7 +181,7 @@ function HeroSummary({
                         {hasOpenRegister ? 'Ouverte' : 'Fermee'}
                     </p>
                     <p className="mt-2 text-sm text-slate-400">
-                        Partagee par votre organisation
+                        Suivi des encaissements
                     </p>
                 </div>
                 <div className="app-card-muted bg-white">
