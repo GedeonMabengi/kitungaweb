@@ -16,6 +16,27 @@ class DashboardController extends Controller
     {
         $user = auth()->user();
 
+        if (config('duo.enabled') && $user->isAdmin()) {
+            $now = now();
+            $paid = Sale::paid();
+            return Inertia::render('Overview', [
+                'date' => $now->format('d/m/Y'),
+                'day' => (clone $paid)->whereDate('created_at', $now)->selectRaw(Sale::SETTLEMENTS)->toBase()->first(),
+                'month' => (clone $paid)->whereBetween('created_at', [$now->copy()->startOfMonth(), $now->copy()->endOfDay()])
+                    ->selectRaw(Sale::SETTLEMENTS)->toBase()->first(),
+                'cash' => CashRegister::open()->forOrganization($user->organization_id)
+                    ->selectRaw('COUNT(*) AS count, COALESCE(SUM(expected_balance),0) AS fc, COALESCE(SUM(balance_usd),0) AS usd')
+                    ->toBase()->first(),
+                'recent' => $paid->with('user:id,name')->latest()->orderByDesc('id')->limit(6)
+                    ->get(['id','user_id','reference','created_at','net_usd','net_cdf','total_amount']),
+                'active' => Article::active()->count(),
+                'low' => Article::active()->lowStock()->count(),
+                'alerts' => Article::active()->lowStock()->orderBy('current_stock')->limit(5)->get(['id','name','current_stock','portion_unit','portion_size','unit_type','units_per_pack']),
+                'expiry' => Article::active()->expiringSoon()->count(),
+                'expired' => Article::active()->expired()->count(),
+            ]);
+        }
+
         $data = [
             'user' => $user->load('roles'),
         ];

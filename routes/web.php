@@ -138,6 +138,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         | Articles Routes
         |--------------------------------------------------------------------------
         */
+        Route::get('articles/export/xlsx', [ArticleController::class,'export'])->name('articles.export');
         Route::resource('articles', ArticleController::class);
         Route::post('articles/{article}/adjust-stock', [ArticleController::class, 'adjustStock'])
             ->name('articles.adjust-stock');
@@ -160,6 +161,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::prefix('sales')->name('sales.')->group(function () {
             Route::get('/', [SaleController::class, 'index'])->name('index');
             Route::get('/pos', [SaleController::class, 'pos'])->name('pos');
+            Route::post('/resolve', [SaleController::class, 'resolve'])->name('resolve');
             Route::post('/', [SaleController::class, 'store'])->name('store');
             Route::get('/{sale}', [SaleController::class, 'show'])->name('show');
             Route::post('/{sale}/cancel', [SaleController::class, 'cancel'])->name('cancel');
@@ -207,4 +209,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 ->name('users.toggle-active');
         });
     });
+});
+
+Route::middleware(['auth','throttle:60,1'])->controller(\App\Http\Controllers\EquipeController::class)->group(function(){
+    Route::get('/equipe','index')->name('equipe.index');
+    Route::post('/equipe','store')->name('equipe.store');
+    Route::post('/equipe/taux','rate')->name('equipe.rate');
+    Route::post('/equipe/entreprise','identity')->name('equipe.identity');
+    Route::post('/equipe/{member}/statut','status')->name('equipe.status');
 });

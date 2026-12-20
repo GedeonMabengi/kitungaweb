@@ -32,6 +32,8 @@ class Sale extends Model
     ];
 
     protected $casts = [
+        'invoice_identity' => 'array',
+        'net_cdf' => 'decimal:2',
         'subtotal' => 'decimal:2',
         'discount' => 'decimal:2',
         'tax' => 'decimal:2',
@@ -39,6 +41,13 @@ class Sale extends Model
         'amount_paid' => 'decimal:2',
         'change_amount' => 'decimal:2',
     ];
+
+    protected $hidden = ['cancelled_by','cancellation_reason'];
+
+    // A USD ticket also carries its FC valuation. Count only the settlement currency.
+    public const SETTLEMENTS = 'COUNT(*) AS count,
+        COALESCE(SUM(COALESCE(net_cdf, CASE WHEN net_usd IS NULL THEN total_amount ELSE 0 END)), 0) AS fc,
+        COALESCE(SUM(net_usd), 0) AS usd';
 
     const STATUS_PENDING = 'PENDING';
     const STATUS_PARTIAL = 'PARTIAL';
@@ -153,7 +162,14 @@ class Sale extends Model
     {
         // Restore stock for each item
         foreach ($this->items as $item) {
-            $item->article->increment('current_stock', $item->getStockQuantity());
+            $article=$item->article;
+            if (config('duo.enabled')) {
+                $article->stock_cost_cdf=\App\Support\StockCost::receipt((int)$article->current_stock,$article->stock_cost_cdf,$item->cost_cdf);
+                $article->current_stock += $item->getStockQuantity();
+                $article->save();
+            } else {
+                $article->increment('current_stock', $item->getStockQuantity());
+            }
             
             StockMovement::create([
                 'article_id' => $item->article_id,
@@ -164,6 +180,7 @@ class Sale extends Model
                 'stock_before' => $item->article->current_stock - $item->getStockQuantity(),
                 'stock_after' => $item->article->current_stock,
                 'reason' => 'Annulation vente',
+                'cost_cdf'=>$item->cost_cdf,
                 'reference' => $this->reference,
             ]);
         }

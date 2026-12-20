@@ -9,7 +9,7 @@ export default function CategoryShow({ category }) {
             header={
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                     <div className="max-w-3xl">
-                        <span className="app-badge">Categorie</span>
+                        <span className="app-badge">Catégorie</span>
                         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
                             {category.name}
                         </h1>

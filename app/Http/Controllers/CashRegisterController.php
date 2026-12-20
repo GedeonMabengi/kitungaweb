@@ -28,6 +28,7 @@ class CashRegisterController extends Controller
 
         $registers = CashRegister::query()
             ->with('user')
+            ->when(config('duo.enabled') && $user->isSeller(), fn($q) => $q->where('user_id', $user->id))
             ->when($request->status, function ($query, $status) {
                 $query->where('status', $status);
             })
@@ -54,6 +55,17 @@ class CashRegisterController extends Controller
         $openRegister = $user->getOpenCashRegister();
         $previousClosedRegister = $user->getPreviousClosedCashRegister();
 
+        if (config('duo.enabled')) {
+            $own = CashRegister::forUser($user->id)->forOrganization($user->organization_id);
+            $pending = (clone $own)->open()->oldest('date')->first();
+            return Inertia::render('Cash/Counter', [
+                'register' => $pending?->load(['inputs.user:id,name','outputs.user:id,name','user:id,name']),
+                'previous' => $previousClosedRegister,
+                'alreadyClosed' => (clone $own)->closed()->whereDate('date', today())->exists(),
+                'priorDay' => $pending && !$pending->date->isToday(),
+            ]);
+        }
+
         return Inertia::render('Cash/Dashboard', [
             'openRegister' => $openRegister?->load(['inputs.sale.user', 'outputs.user', 'user']),
             'hasOpenRegister' => $openRegister !== null,
@@ -66,6 +78,7 @@ class CashRegisterController extends Controller
             'previousClosedRegister' => $previousClosedRegister ? [
                 'id' => $previousClosedRegister->id,
                 'date' => $previousClosedRegister->date?->toDateString(),
+                'actual_usd'=>$previousClosedRegister->actual_usd,
                 'actual_balance' => $previousClosedRegister->actual_balance,
                 'difference' => $previousClosedRegister->difference,
                 'closed_at' => $previousClosedRegister->closed_at?->toIso8601String(),
@@ -77,16 +90,30 @@ class CashRegisterController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->getOpenCashRegister()) {
-            return back()->with('error', 'Une caisse est deja ouverte pour votre organisation aujourd hui.');
+        if (config('duo.enabled') && CashRegister::where('user_id', $user->id)->whereDate('date', today())->exists()) {
+            return back()->with('error', 'Une seule ouverture est possible par utilisateur et par jour.');
+        }
+
+        if ($user->getOpenCashRegister() || (config('duo.enabled') && CashRegister::forUser($user->id)->open()->exists())) {
+            return back()->with('error', 'Clôturez votre caisse ouverte avant de continuer.');
         }
 
         $validated = $request->validate([
-            'opening_balance' => 'required|numeric|min:0',
-            'notes' => 'nullable|string',
+            'opening_usd'=>['sometimes','regex:/^\d{1,13}(\.\d{1,2})?$/D'],
+            'opening_balance'=>['required','regex:/^\d{1,13}(\.\d{1,2})?$/D'],
+            'notes' => 'nullable|string|max:1000',
         ]);
 
-        CashRegister::create([
+        \Illuminate\Support\Facades\DB::transaction(function () use ($user,$validated) {
+            if (config('duo.enabled')) {
+                $active=\App\Models\User::whereKey($user->id)->where('is_active',true)->lockForUpdate()->first();
+                abort_unless($active,403);
+                if (CashRegister::forUser($user->id)->where(fn($q)=>$q->whereDate('date',today())->orWhere('status',CashRegister::STATUS_OPEN))->exists()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['opening_balance'=>'Une caisse existe déjà pour ce compte.']);
+                }
+            }
+            CashRegister::create([
+            ...(config('duo.enabled')?['opening_usd'=>$validated['opening_usd']??0,'balance_usd'=>$validated['opening_usd']??0]:[]),
             'organization_id' => $user->organization_id,
             'user_id' => $user->id,
             'date' => today(),
@@ -95,7 +122,8 @@ class CashRegisterController extends Controller
             'status' => CashRegister::STATUS_OPEN,
             'opened_at' => now(),
             'opening_notes' => $validated['notes'] ?? null,
-        ]);
+            ]);
+        },3);
 
         return redirect()->route('cash.dashboard')
             ->with('success', 'Caisse ouverte avec succes.');
@@ -110,11 +138,31 @@ class CashRegisterController extends Controller
         }
 
         $validated = $request->validate([
-            'actual_balance' => 'required|numeric|min:0',
-            'notes' => 'nullable|string',
+            'actual_usd'=>[config('duo.enabled')?'required':'sometimes','regex:/^\d{1,13}(\.\d{1,2})?$/D'],
+            'actual_balance'=>['required','regex:/^\d{1,13}(\.\d{1,2})?$/D'],
+            'notes' => 'nullable|string|max:1000',
         ]);
 
-        $cashRegister->close((float) $validated['actual_balance'], $validated['notes'] ?? null);
+        $this->authorizeMutation($cashRegister,$validated,true);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($cashRegister, $validated) {
+            $locked = CashRegister::lockForUpdate()->findOrFail($cashRegister->id);
+            abort_unless($locked->is_open, 409);
+            $locked->recalculate();
+            if (config('duo.enabled') &&
+                (bccomp((string)$validated['actual_balance'],$locked->expected_balance,2)!==0 ||
+                 bccomp((string)$validated['actual_usd'],(string)$locked->balance_usd,2)!==0) &&
+                mb_strlen(trim($validated['notes']??''))<3) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['notes'=>'Justifiez tout écart de caisse.']);
+            }
+            $locked->close((string)$validated['actual_balance'], $validated['notes'] ?? null);
+            if(config('duo.enabled')){
+                $locked->closed_by=auth()->id();
+                $locked->actual_usd=$validated['actual_usd'];
+                $locked->difference_usd=bcsub($locked->actual_usd,$locked->balance_usd,2);
+                $locked->difference=bcsub($validated['actual_balance'],$locked->expected_balance,2);
+                $locked->save();
+            }
+        });
 
         return redirect()->route('cash.index')
             ->with('success', 'Caisse cloturee avec succes.');
@@ -125,7 +173,8 @@ class CashRegisterController extends Controller
         $this->ensureSameOrganization($cashRegister);
 
         return Inertia::render('Cash/Show', [
-            'register' => $cashRegister->load(['user', 'inputs.sale.user', 'outputs.user']),
+            'canIntervene'=>auth()->user()->isOrganizationOwner() && (int)auth()->id() !== (int)$cashRegister->user_id,
+            'register' => $cashRegister->load(['user:id,name', 'closer:id,name', 'inputs.user:id,name', 'outputs.user:id,name']),
         ]);
     }
 
@@ -138,20 +187,29 @@ class CashRegisterController extends Controller
         }
 
         $validated = $request->validate([
-            'amount' => 'required|numeric|min:0.01',
-            'source' => 'required|in:SALE,DEPOSIT,REFUND,OTHER',
+            'amount'=>['required','numeric','min:0.01','regex:/^\d{1,13}(\.\d{1,2})?$/D'],
+            'currency'=>'sometimes|in:CDF,USD',
+            'source' => 'required|in:DEPOSIT,REFUND,OTHER',
             'reference' => 'nullable|string|max:255',
-            'notes' => 'nullable|string',
+            'notes' => 'nullable|string|max:1000',
         ]);
 
-        CashInput::create([
-            'cash_register_id' => $cashRegister->id,
-            'user_id' => auth()->id(),
-            'amount' => $validated['amount'],
-            'source' => $validated['source'],
-            'reference' => $validated['reference'] ?? null,
-            'notes' => $validated['notes'] ?? null,
-        ]);
+        $this->authorizeMutation($cashRegister,$validated);
+        \Illuminate\Support\Facades\DB::transaction(function() use ($validated,$cashRegister){
+            $locked=CashRegister::lockForUpdate()->findOrFail($cashRegister->id);
+            abort_unless($locked->is_open,409);
+            $usd=config('duo.enabled') && ($validated['currency']??'CDF')==='USD';
+            if (config('duo.enabled')) $locked->assertMovement($usd?'0':(string)$validated['amount'],$usd?(string)$validated['amount']:'0',true);
+            CashInput::create([
+                'cash_register_id' => $cashRegister->id,
+                'user_id' => auth()->id(),
+                'amount'=>$usd?0:$validated['amount'],
+                ...(config('duo.enabled')?['amount_usd'=>$usd?$validated['amount']:0]:[]),
+                'source' => $validated['source'],
+                'reference' => $validated['reference'] ?? null,
+                'notes' => $validated['notes'] ?? null,
+            ]);
+        });
 
         return back()->with('success', 'Entree de caisse enregistree.');
     }
@@ -165,32 +223,56 @@ class CashRegisterController extends Controller
         }
 
         $validated = $request->validate([
-            'amount' => 'required|numeric|min:0.01',
+            'amount'=>['required','numeric','min:0.01','regex:/^\d{1,13}(\.\d{1,2})?$/D'],
+            'currency'=>'sometimes|in:CDF,USD',
             'reason' => 'required|string|max:255',
             'beneficiary' => 'nullable|string|max:255',
             'reference' => 'nullable|string|max:255',
-            'notes' => 'nullable|string',
+            'notes' => 'nullable|string|max:1000',
         ]);
 
-        if ((float) $validated['amount'] > (float) $cashRegister->current_balance) {
-            return back()->with('error', 'Montant superieur au solde disponible.');
-        }
-
-        CashOutput::create([
-            'cash_register_id' => $cashRegister->id,
-            'user_id' => auth()->id(),
-            'amount' => $validated['amount'],
-            'reason' => $validated['reason'],
-            'beneficiary' => $validated['beneficiary'] ?? null,
-            'reference' => $validated['reference'] ?? null,
-            'notes' => $validated['notes'] ?? null,
-        ]);
+        $this->authorizeMutation($cashRegister,$validated);
+        \Illuminate\Support\Facades\DB::transaction(function() use ($validated,$cashRegister){
+            $locked=CashRegister::lockForUpdate()->findOrFail($cashRegister->id);
+            abort_unless($locked->is_open,409);
+            $usd=config('duo.enabled') && ($validated['currency']??'CDF')==='USD';
+            $available=$usd?$locked->balance_usd:$locked->expected_balance;
+            if (bccomp((string)$validated['amount'],(string)$available,2)>0)
+                throw \Illuminate\Validation\ValidationException::withMessages(['amount'=>'Solde insuffisant dans cette devise.']);
+            if (config('duo.enabled')) $locked->assertMovement($usd?'0':(string)$validated['amount'],$usd?(string)$validated['amount']:'0',false);
+            CashOutput::create([
+                'cash_register_id' => $cashRegister->id,
+                'user_id' => auth()->id(),
+                'amount'=>$usd?0:$validated['amount'],
+                ...(config('duo.enabled')?['amount_usd'=>$usd?$validated['amount']:0]:[]),
+                'reason' => $validated['reason'],
+                'beneficiary' => $validated['beneficiary'] ?? null,
+                'reference' => $validated['reference'] ?? null,
+                'notes' => $validated['notes'] ?? null,
+            ]);
+        });
 
         return back()->with('success', 'Sortie de caisse enregistree.');
     }
 
+    private function authorizeMutation(CashRegister $register,array $data,bool $closing=false): void
+    {
+        if (!config('duo.enabled')) return;
+        if (!$closing && !$register->date->isToday()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['amount'=>'Clôturez d’abord la caisse de la journée précédente.']);
+        }
+        if ((int)$register->user_id !== (int)auth()->id()) {
+            abort_unless(auth()->user()->isOrganizationOwner(),403);
+            if (mb_strlen(trim($data['notes']??''))<3)
+                throw \Illuminate\Validation\ValidationException::withMessages(['notes'=>'Intervention sur une autre caisse : justification obligatoire du propriétaire.']);
+        }
+    }
+
     private function ensureSameOrganization(CashRegister $cashRegister): void
     {
+        if (config('duo.enabled') && auth()->user()->isSeller()) {
+            abort_unless((int)$cashRegister->user_id === (int)auth()->id(), 403);
+        }
         abort_if((int) $cashRegister->organization_id !== (int) auth()->user()->organization_id, 403);
     }
 }

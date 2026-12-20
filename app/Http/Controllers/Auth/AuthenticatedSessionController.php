@@ -25,7 +25,7 @@ class AuthenticatedSessionController extends Controller
     public function create(): Response
     {
         return Inertia::render('Auth/Login', [
-            'canResetPassword' => Route::has('password.request'),
+            'canResetPassword' => !config('duo.enabled') && Route::has('password.request'),
             'status' => session('status'),
         ]);
     }
@@ -42,6 +42,11 @@ class AuthenticatedSessionController extends Controller
 
         $user = Auth::user();
         $user->update(['last_login_at' => now()]);
+
+        if (config('duo.enabled')) {
+            $request->session()->forget('url.intended');
+            return redirect()->route($user->isSeller() ? 'sales.pos' : 'dashboard');
+        }
 
         return redirect()->intended($this->getRedirectRoute($user));
     }

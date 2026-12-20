@@ -1,3 +1,4 @@
+import Dollars, { usd } from '@/components/Dollars';
 import { Head, useForm } from '@inertiajs/react';
 import {
     ArrowDownLeft,
@@ -54,18 +55,18 @@ export default function CashDashboard({
             : '';
 
     const openForm = useForm({
-        opening_balance: previousClosingBalance,
+        opening_balance: previousClosingBalance, opening_usd: previousClosedRegister?.actual_usd ?? '0',
         notes: '',
     });
-    const closeForm = useForm({ actual_balance: '', notes: '' });
+    const closeForm = useForm({ actual_balance: '', actual_usd: '', notes: '' });
     const inputForm = useForm({
-        amount: '',
+        amount: '', currency:'CDF',
         source: 'DEPOSIT',
         reference: '',
         notes: '',
     });
     const outputForm = useForm({
-        amount: '',
+        amount: '', currency:'CDF',
         reason: '',
         beneficiary: '',
         reference: '',
@@ -181,13 +182,14 @@ export default function CashDashboard({
                     <div className="rounded-3xl bg-slate-950 px-4 py-3 text-white shadow-lg">
                         <p className="text-xs text-slate-300">Solde courant</p>
                         <p className="mt-1 text-xl font-extrabold">
-                            {formatCurrency(currentBalance)}
+                            {formatCurrency(currentBalance)} {hasActiveRegister && <> · {usd(openRegister.balance_usd)}</>}
                         </p>
                     </div>
                 </div>
             }
         >
             <Head title="Gestion de caisse" />
+            <Dollars register={openRegister}/>
 
             {!hasActiveRegister ? (
                 <section className="app-shell-bg overflow-hidden p-6 sm:p-8">
@@ -250,6 +252,7 @@ export default function CashDashboard({
                                     onSubmit={submitOpen}
                                     className="space-y-4"
                                 >
+                                            <label className="block text-sm font-medium">Ouverture en $<input required type="number" min="0" step="0.01" className="app-input" value={openForm.data.opening_usd} onChange={e=>openForm.setData('opening_usd',e.target.value)}/></label><span className="block text-sm font-medium">Ouverture en FC</span>
                                     <input
                                         type="number"
                                         min="0"
@@ -362,7 +365,7 @@ export default function CashDashboard({
                         <div className="app-stat-card">
                             <p className="text-sm text-slate-500">Disponible</p>
                             <p className="mt-3 text-3xl font-extrabold text-slate-950">
-                                {formatCurrency(currentBalance)}
+                                {formatCurrency(currentBalance)} {hasActiveRegister && <> · {usd(openRegister.balance_usd)}</>}
                             </p>
                         </div>
                     </section>
@@ -380,6 +383,7 @@ export default function CashDashboard({
                                             onSubmit={submitInput}
                                             className="space-y-4"
                                         >
+                                            <label>Entrée en<select className="app-select" value={inputForm.data.currency} onChange={e=>inputForm.setData('currency',e.target.value)}><option value="CDF">Francs (FC)</option><option value="USD">Dollars ($)</option></select></label>
                                             <input
                                                 type="number"
                                                 step="0.01"
@@ -484,6 +488,7 @@ export default function CashDashboard({
                                             onSubmit={submitOutput}
                                             className="space-y-4"
                                         >
+                                            <label>Sortie en<select className="app-select" value={outputForm.data.currency} onChange={e=>outputForm.setData('currency',e.target.value)}><option value="CDF">Francs (FC)</option><option value="USD">Dollars ($)</option></select></label>
                                             <input
                                                 type="number"
                                                 step="0.01"
@@ -597,6 +602,7 @@ export default function CashDashboard({
                                             onSubmit={submitClose}
                                             className="space-y-4"
                                         >
+                                            <label className="block text-sm font-medium">Comptage en $<input required type="number" min="0" step="0.01" className="app-input" value={closeForm.data.actual_usd} onChange={e=>closeForm.setData('actual_usd',e.target.value)}/></label><span className="block text-sm font-medium">Comptage en FC</span>
                                             <input
                                                 type="number"
                                                 step="0.01"
@@ -704,7 +710,7 @@ export default function CashDashboard({
                                     <div className="flex items-center justify-between border-t border-white/10 pt-3">
                                         <span>Disponible</span>
                                         <span className="text-lg font-extrabold text-white">
-                                            {formatCurrency(currentBalance)}
+                                            {formatCurrency(currentBalance)} {hasActiveRegister && <> · {usd(openRegister.balance_usd)}</>}
                                         </span>
                                     </div>
                                 </div>
@@ -779,9 +785,7 @@ export default function CashDashboard({
                                                         className={`text-sm font-bold ${isInput ? 'text-emerald-700' : 'text-rose-700'}`}
                                                     >
                                                         {isInput ? '+' : '-'}
-                                                        {formatCurrency(
-                                                            movement.amount,
-                                                        )}
+                                                        {Number(movement.amount_usd)>0?usd(movement.amount_usd):formatCurrency(movement.amount)}
                                                     </span>
                                                 </div>
                                             </div>

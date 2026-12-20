@@ -20,7 +20,7 @@ class DashboardNavigation
                 'hidden_for_roles' => [],
             ],
             [
-                'name' => 'Categories',
+                'name' => 'Catégories',
                 'href' => route('categories.index'),
                 'icon' => 'box',
                 'permission' => 'categories.view',
@@ -34,14 +34,14 @@ class DashboardNavigation
                 'hidden_for_roles' => [],
             ],
             [
-                'name' => 'Mouvements Stock',
+                'name' => 'Mouvements de stock',
                 'href' => route('stock.movements.index'),
                 'icon' => 'box',
                 'permission' => 'stock.movements.view',
                 'hidden_for_roles' => [],
             ],
             [
-                'name' => 'Point de Vente',
+                'name' => 'Point de vente',
                 'href' => route('sales.pos'),
                 'icon' => 'shopping-cart',
                 'permission' => 'sales.create',
@@ -94,17 +94,30 @@ class DashboardNavigation
             return [];
         }
 
+        if (config('duo.enabled') && $user->isSeller()) {
+            return [
+                ['name'=>'Point de vente','href'=>route('sales.pos'),'icon'=>'shopping-cart'],
+                ['name'=>'Articles et stock','href'=>route('articles.index'),'icon'=>'box'],
+                ['name'=>'Mes ventes','href'=>route('sales.index'),'icon'=>'chart-bar'],
+                ['name'=>'Ma caisse','href'=>route('cash.dashboard'),'icon'=>'banknote'],
+                ['name'=>'Historique de caisse','href'=>route('cash.index'),'icon'=>'box'],
+            ];
+        }
+
         $roleNames = $user->getRoleNames()->values()->all();
         $permissions = $user->getAllPermissions()->pluck('name')->values()->all();
         $isAdmin = in_array('admin', $roleNames, true);
 
-        return array_values(array_map(
+        $entries = array_values(array_map(
             fn (array $item): array => [
                 'name' => $item['name'],
                 'href' => $item['href'],
                 'icon' => $item['icon'],
             ],
             array_filter($this->items(), function (array $item) use ($isAdmin, $permissions, $roleNames): bool {
+                if (config('duo.enabled') && in_array($item['name'], ['Utilisateurs','Organisation'], true)) {
+                    return false;
+                }
                 $requiredPermissions = $item['permission'];
 
                 $hasPermission = $requiredPermissions === null || $isAdmin;
@@ -122,6 +135,13 @@ class DashboardNavigation
                 return $hasPermission && ! $isHiddenForRole;
             }),
         ));
+        if (config('duo.enabled')) {
+            if ($user->isOrganizationOwner()) {
+                $entries[] = ['name'=>'Équipe et taux','href'=>route('equipe.index'),'icon'=>'users'];
+            }
+            $entries[] = ['name'=>'Toutes les caisses','href'=>route('cash.index'),'icon'=>'banknote'];
+        }
+        return $entries;
     }
 }
 

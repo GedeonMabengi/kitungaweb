@@ -14,3 +14,14 @@ storage/framework/sessions/*
 storage/framework/views/*
 .DS_Store
 Thumbs.db
+
+.env.*
+**/.env
+**/.env.*
+**/*.sqlite*
+**/*.db
+**/*.sql
+**/*.bak
+storage/app/*
+bootstrap/cache/*.php
+public/storage

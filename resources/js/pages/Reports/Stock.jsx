@@ -1,3 +1,4 @@
+import { unit } from '@/lib/retail';
 import { Head, Link, router } from '@inertiajs/react';
 import { AlertTriangle, Archive, Boxes, CalendarClock } from 'lucide-react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
@@ -21,6 +22,7 @@ export default function ReportsStock({
     expiringSoon,
     expired,
     stockValue,
+    purchaseValue,
     movementsSummary,
     recentMovements,
     filters,
@@ -52,8 +54,8 @@ export default function ReportsStock({
                             Suivi des stocks et alertes
                         </h1>
                         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                            Vision des seuils critiques, peremptions et
-                            mouvements sur la periode choisie.
+                            Vision des seuils critiques, péremptions et
+                            mouvements sur la période choisie.
                         </p>
                     </div>
                     <Link
@@ -105,15 +107,13 @@ export default function ReportsStock({
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <p className="text-sm text-slate-500">
-                                    Valeur du stock
+                                    Valeur de vente du stock
                                 </p>
                                 <p className="mt-3 text-2xl font-extrabold text-slate-950">
                                     {formatCurrency(stockValue)}
                                 </p>
                             </div>
-                            <div className="rounded-2xl bg-slate-100 p-3 text-slate-700">
-                                <Boxes className="h-5 w-5" />
-                            </div>
+
                         </div>
                     </div>
                     <div className="app-stat-card">
@@ -126,24 +126,20 @@ export default function ReportsStock({
                                     {lowStockArticles.length}
                                 </p>
                             </div>
-                            <div className="rounded-2xl bg-amber-100 p-3 text-amber-700">
-                                <AlertTriangle className="h-5 w-5" />
-                            </div>
+
                         </div>
                     </div>
                     <div className="app-stat-card">
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <p className="text-sm text-slate-500">
-                                    Expire bientot
+                                    Échéance sous 30 jours
                                 </p>
                                 <p className="mt-3 text-2xl font-extrabold text-slate-950">
                                     {expiringSoon.length}
                                 </p>
                             </div>
-                            <div className="rounded-2xl bg-sky-100 p-3 text-sky-700">
-                                <CalendarClock className="h-5 w-5" />
-                            </div>
+
                         </div>
                     </div>
                     <div className="app-stat-card">
@@ -156,13 +152,16 @@ export default function ReportsStock({
                                     {expired.length}
                                 </p>
                             </div>
-                            <div className="rounded-2xl bg-rose-100 p-3 text-rose-700">
-                                <Archive className="h-5 w-5" />
-                            </div>
+
                         </div>
                     </div>
                 </section>
 
+                {purchaseValue&&<section className="app-card">
+                    <h2 className="font-bold">Valeur au coût d’achat · stock actuel</h2>
+                    <p className="mt-2 font-semibold">{Number(purchaseValue.known)>0?formatCurrency(purchaseValue.cost):'—'}</p>
+                    <p className="text-sm text-slate-600">{purchaseValue.known} / {purchaseValue.stocked} références en stock valorisées.{Number(purchaseValue.known)<Number(purchaseValue.stocked)?' Total incomplet, ne représente pas tout le stock.':''}</p>
+                </section>}
                 <section className="grid gap-6 xl:grid-cols-2">
                     <div className="app-card">
                         <h2 className="text-xl font-bold text-slate-950">
@@ -180,17 +179,17 @@ export default function ReportsStock({
                                                 {item.movement_type}
                                             </p>
                                             <p className="text-sm text-slate-500">
-                                                {item.count} mouvement(s)
+                                                {({IN:"Entrée",OUT:"Sortie",ADJUSTMENT:"Ajustement",SALE:"Vente",RETURN:"Retour"})[item.movement_type]}
                                             </p>
                                         </div>
                                         <p className="font-bold text-slate-950">
-                                            {item.total_quantity}
+                                            Nombre d’opérations · {item.count}
                                         </p>
                                     </div>
                                 ))
                             ) : (
                                 <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
-                                    Aucun mouvement sur la periode.
+                                    Aucun mouvement sur la période.
                                 </div>
                             )}
                         </div>
@@ -223,7 +222,7 @@ export default function ReportsStock({
                                             </div>
                                             <p className="font-bold text-slate-950">
                                                 {movement.movement_type} -{' '}
-                                                {movement.quantity}
+                                                {movement.quantity} × {unit(movement.article)}
                                             </p>
                                         </div>
                                     </div>
@@ -253,7 +252,7 @@ export default function ReportsStock({
                                             {article.name}
                                         </p>
                                         <p className="text-sm text-slate-500">
-                                            Stock {article.current_stock} /
+                                            Stock ({unit(article)}) {article.current_stock} /
                                             Seuil {article.alert_threshold}
                                         </p>
                                     </div>
@@ -289,7 +288,7 @@ export default function ReportsStock({
                                 ))
                             ) : (
                                 <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
-                                    Aucune peremption proche.
+                                    Aucune péremption proche.
                                 </div>
                             )}
                         </div>

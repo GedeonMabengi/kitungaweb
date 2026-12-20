@@ -1,6 +1,8 @@
+import { unit } from '@/lib/retail';
 import { Head, Link, router } from '@inertiajs/react';
 import { CalendarRange, ShoppingBag, TrendingUp, Users } from 'lucide-react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { usd, settlement } from '@/components/Dollars';
 import { useOrganizationCurrency } from '@/lib/currency';
 import reports from '@/routes/reports';
 
@@ -22,6 +24,7 @@ export default function ReportsSales({
     topArticles,
     recentSales,
     totals,
+    margin,
     scopeLabel,
     filters,
 }) {
@@ -52,7 +55,7 @@ export default function ReportsSales({
                             Analyse commerciale
                         </h1>
                         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                            Lecture des ventes sur la periode choisie, avec une
+                            Lecture des ventes sur la période choisie, avec une
                             portee adaptee a ton role.
                         </p>
                     </div>
@@ -104,14 +107,12 @@ export default function ReportsSales({
                     <div className="app-stat-card">
                         <div className="flex items-start justify-between gap-4">
                             <div>
-                                <p className="text-sm text-slate-500">Portee</p>
+                                <p className="text-sm text-slate-500">Périmètre</p>
                                 <p className="mt-3 text-2xl font-extrabold text-slate-950">
                                     {scopeLabel}
                                 </p>
                             </div>
-                            <div className="rounded-2xl bg-slate-100 p-3 text-slate-700">
-                                <Users className="h-5 w-5" />
-                            </div>
+
                         </div>
                     </div>
                     <div className="app-stat-card">
@@ -124,43 +125,45 @@ export default function ReportsSales({
                                     {totals.count}
                                 </p>
                             </div>
-                            <div className="rounded-2xl bg-emerald-100 p-3 text-emerald-700">
-                                <ShoppingBag className="h-5 w-5" />
-                            </div>
+
                         </div>
                     </div>
                     <div className="app-stat-card">
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <p className="text-sm text-slate-500">
-                                    Chiffre d'affaires
+                                    Ventes payées
                                 </p>
                                 <p className="mt-3 text-2xl font-extrabold text-slate-950">
-                                    {formatCurrency(totals.amount)}
+                                    {formatCurrency(totals.fc ?? totals.amount)} {totals.usd != null && <span className="block font-semibold">{usd(totals.usd)}</span>}
                                 </p>
                             </div>
-                            <div className="rounded-2xl bg-sky-100 p-3 text-sky-700">
-                                <TrendingUp className="h-5 w-5" />
-                            </div>
+
                         </div>
                     </div>
                     <div className="app-stat-card">
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <p className="text-sm text-slate-500">
-                                    Periode
+                                    Période
                                 </p>
                                 <p className="mt-3 text-lg font-extrabold text-slate-950">
                                     {filters.start_date} au {filters.end_date}
                                 </p>
                             </div>
-                            <div className="rounded-2xl bg-amber-100 p-3 text-amber-700">
-                                <CalendarRange className="h-5 w-5" />
-                            </div>
+
                         </div>
                     </div>
                 </section>
 
+                {margin&&<section className="app-card">
+                    <h2 className="font-bold">Marge commerciale brute · valeur FC</h2>
+                    <p className="mt-1 text-sm text-slate-600">{Number(margin.complete_count??0)} vente(s) avec coût complet sur {margin.sales_count} · hors charges, avant résultat net.</p>
+                    {Number(margin.sales_count)>Number(margin.complete_count??0)&&<p className="mt-2 text-sm font-semibold text-amber-800">Période partiellement valorisée : marge totale non calculable.</p>}
+                    <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                        {[['Ventes dont le coût est connu',margin.revenue_known],['Coût des ventes connues',margin.cost_known],['Marge de ces ventes',margin.gross_margin]].map(([label,val])=><div key={label}><p className="text-sm">{label}</p><b>{Number(margin.complete_count)>0?formatCurrency(val):'—'}</b></div>)}
+                    </div>
+                </section>}
                 <section className="grid gap-6 xl:grid-cols-2">
                     <div className="app-card">
                         <h2 className="text-xl font-bold text-slate-950">
@@ -182,13 +185,13 @@ export default function ReportsSales({
                                             </p>
                                         </div>
                                         <p className="font-bold text-emerald-700">
-                                            {formatCurrency(day.total)}
+                                            {formatCurrency(day.fc ?? day.total)} {day.usd != null && <span className="block font-semibold">{usd(day.usd)}</span>}
                                         </p>
                                     </div>
                                 ))
                             ) : (
                                 <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
-                                    Aucune vente sur la periode.
+                                    Aucune vente sur la période.
                                 </div>
                             )}
                         </div>
@@ -214,7 +217,7 @@ export default function ReportsSales({
                                             </p>
                                         </div>
                                         <p className="font-bold text-slate-950">
-                                            {formatCurrency(item.total)}
+                                            {formatCurrency(item.fc ?? item.total)} {item.usd != null && <span className="block font-semibold">{usd(item.usd)}</span>}
                                         </p>
                                     </div>
                                 ))
@@ -230,7 +233,7 @@ export default function ReportsSales({
                 <section className="grid gap-6 xl:grid-cols-2">
                     <div className="app-card">
                         <h2 className="text-xl font-bold text-slate-950">
-                            Top articles
+                            Articles · valeur brute en FC avant remise
                         </h2>
                         <div className="mt-5 space-y-3">
                             {topArticles.length ? (
@@ -245,7 +248,7 @@ export default function ReportsSales({
                                             </p>
                                             <p className="text-sm text-slate-500">
                                                 {article.total_quantity}{' '}
-                                                unite(s) vendue(s)
+                                                × {unit(article)}
                                             </p>
                                         </div>
                                         <p className="font-bold text-slate-950">
@@ -257,14 +260,14 @@ export default function ReportsSales({
                                 ))
                             ) : (
                                 <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
-                                    Aucun article top sur la periode.
+                                    Aucun article top sur la période.
                                 </div>
                             )}
                         </div>
                     </div>
                     <div className="app-card">
                         <h2 className="text-xl font-bold text-slate-950">
-                            Ventes recentes
+                            Ventes récentes
                         </h2>
                         <div className="mt-5 space-y-3">
                             {recentSales.length ? (
@@ -285,9 +288,7 @@ export default function ReportsSales({
                                                 </p>
                                             </div>
                                             <p className="font-bold text-emerald-700">
-                                                {formatCurrency(
-                                                    sale.total_amount,
-                                                )}
+                                                {settlement(sale,formatCurrency)}
                                             </p>
                                         </div>
                                         <p className="mt-2 text-sm text-slate-500">

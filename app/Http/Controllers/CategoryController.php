@@ -6,7 +6,6 @@ namespace App\Http\Controllers;
 use App\Models\Category;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -27,7 +26,7 @@ class CategoryController extends Controller
         $categories = Category::query()
             ->withCount('articles')
             ->when($request->search, function ($query, $search) {
-                $query->where('name', 'like', "%{$search}%");
+                $query->where('name', config('database.default') === 'pgsql' ? 'ilike' : 'like', "%{$search}%");
             })
             ->when($request->status !== null, function ($query) use ($request) {
                 $query->where('is_active', $request->status);
@@ -59,20 +58,16 @@ class CategoryController extends Controller
                 Rule::unique('categories', 'name')->where('organization_id', $organizationId),
             ],
             'description' => 'nullable|string',
-            'image' => 'nullable|image|max:2048',
+            'image' => 'prohibited',
             'is_active' => 'boolean',
         ]);
 
-        if ($request->hasFile('image')) {
-            $validated['image'] = $request->file('image')->store('categories', 'public');
-        }
-
-        $validated['slug'] = Str::slug($validated['name']);
+        $validated['slug'] = Str::slug($validated['name']) . '-' . Str::lower(Str::random(8));
 
         Category::create($validated);
 
         return redirect()->route('categories.index')
-            ->with('success', 'Categorie creee avec succes.');
+            ->with('success', 'Catégorie créée avec succès.');
     }
 
     public function show(Category $category): Response
@@ -103,24 +98,18 @@ class CategoryController extends Controller
                     ->ignore($category->id),
             ],
             'description' => 'nullable|string',
-            'image' => 'nullable|image|max:2048',
+            'image' => 'prohibited',
             'is_active' => 'boolean',
         ]);
 
-        if ($request->hasFile('image')) {
-            if ($category->image) {
-                Storage::disk('public')->delete($category->image);
-            }
-
-            $validated['image'] = $request->file('image')->store('categories', 'public');
+        if ($category->name !== $validated['name']) {
+            $validated['slug'] = Str::slug($validated['name']) . '-' . Str::lower(Str::random(8));
         }
-
-        $validated['slug'] = Str::slug($validated['name']);
 
         $category->update($validated);
 
         return redirect()->route('categories.index')
-            ->with('success', 'Categorie mise a jour avec succes.');
+            ->with('success', 'Catégorie mise à jour avec succès.');
     }
 
     public function destroy(Category $category): RedirectResponse
@@ -129,13 +118,9 @@ class CategoryController extends Controller
             return back()->with('error', 'Impossible de supprimer une categorie contenant des articles.');
         }
 
-        if ($category->image) {
-            Storage::disk('public')->delete($category->image);
-        }
-
         $category->delete();
 
         return redirect()->route('categories.index')
-            ->with('success', 'Categorie supprimee avec succes.');
+            ->with('success', 'Catégorie supprimée avec succès.');
     }
 }

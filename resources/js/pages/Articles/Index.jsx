@@ -1,3 +1,4 @@
+import { stock, unit } from '@/lib/retail';
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowUpDown,
@@ -98,6 +99,7 @@ export default function ArticlesIndex({ articles, categories, filters }) {
                             gestion.
                         </p>
                     </div>
+                    <div className="flex flex-wrap gap-2"><a className="app-button-secondary" href={'/articles/export/xlsx?'+new URLSearchParams(Object.entries(filters).filter(([,v])=>v!==null&&v!==''&&v!==undefined)).toString()}>Exporter Excel (.xlsx)</a>
                     {canCreate ? (
                         <Link
                             href={articleRoutes.create()}
@@ -106,7 +108,7 @@ export default function ArticlesIndex({ articles, categories, filters }) {
                             <PackagePlus className="mr-2 h-4 w-4" />
                             Nouvel article
                         </Link>
-                    ) : null}
+                    ) : null}</div>
                 </div>
             }
         >
@@ -213,7 +215,7 @@ export default function ArticlesIndex({ articles, categories, filters }) {
                                         Stock
                                     </p>
                                     <p className="mt-2 font-bold text-slate-950">
-                                        {article.current_stock}
+                                        {stock(article)}
                                     </p>
                                 </div>
                             </div>
@@ -255,7 +257,7 @@ export default function ArticlesIndex({ articles, categories, filters }) {
                             <thead>
                                 <tr className="text-left text-xs font-semibold tracking-[0.2em] text-slate-400 uppercase">
                                     <th className="px-4 py-4">Article</th>
-                                    <th className="px-4 py-4">Categorie</th>
+                                    <th className="px-4 py-4">Catégorie</th>
                                     <th className="px-4 py-4">Prix</th>
                                     <th className="px-4 py-4">Type</th>
                                     <th className="px-4 py-4">Stock</th>
@@ -273,19 +275,6 @@ export default function ArticlesIndex({ articles, categories, filters }) {
                                     >
                                         <td className="px-4 py-5">
                                             <div className="flex items-center gap-4">
-                                                {article.image ? (
-                                                    <img
-                                                        src={`/storage/${article.image}`}
-                                                        alt={article.name}
-                                                        className="h-12 w-12 rounded-2xl object-cover"
-                                                    />
-                                                ) : (
-                                                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 font-bold text-slate-500">
-                                                        {article.name?.charAt(
-                                                            0,
-                                                        )}
-                                                    </div>
-                                                )}
                                                 <div className="min-w-0">
                                                     <p className="truncate font-semibold text-slate-950">
                                                         {article.name}
@@ -308,11 +297,11 @@ export default function ArticlesIndex({ articles, categories, filters }) {
                                         <td className="px-4 py-5 text-sm text-slate-600">
                                             <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
                                                 <ArrowUpDown className="h-3.5 w-3.5" />
-                                                {article.unit_type}
+                                                {unit(article)}
                                             </span>
                                         </td>
                                         <td className="px-4 py-5 text-sm font-semibold text-slate-900">
-                                            {article.current_stock}
+                                            {stock(article)}
                                         </td>
                                         <td className="px-4 py-5">
                                             <span

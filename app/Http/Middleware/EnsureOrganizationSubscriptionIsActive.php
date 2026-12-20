@@ -13,7 +13,7 @@ class EnsureOrganizationSubscriptionIsActive
     {
         $organization = $request->user()?->organization;
 
-        if ($organization && $organization->hasActiveSubscription()) {
+        if ($organization && (config('duo.enabled') || $organization->hasActiveSubscription())) {
             return $next($request);
         }
 

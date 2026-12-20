@@ -1,3 +1,5 @@
+import {cashStatus,localDate} from '@/lib/cashDisplay';
+import { usd } from '@/components/Dollars';
 import { Head, Link, router } from '@inertiajs/react';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import Pagination from '@/components/Pagination';
@@ -48,7 +50,7 @@ export default function CashIndex({ registers, filters, canViewAll }) {
                             >
                                 <option value="">Tous</option>
                                 <option value="OPEN">Ouverte</option>
-                                <option value="CLOSED">Cloturee</option>
+                                <option value="CLOSED">Clôturée</option>
                             </select>
                         </label>
                         <label className="space-y-2 text-sm font-medium text-slate-700">
@@ -93,12 +95,12 @@ export default function CashIndex({ registers, filters, canViewAll }) {
                                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                                     <div>
                                         <p className="text-lg font-bold text-slate-950">
-                                            Caisse du {register.date}
+                                            Caisse du {localDate(register.date)}
                                         </p>
                                         <p className="mt-1 text-sm text-slate-500">
                                             {register.user?.name ||
                                                 'Utilisateur'}{' '}
-                                            · {register.status}
+                                            · {cashStatus(register.status)}
                                         </p>
                                     </div>
                                     <div className="grid gap-2 text-sm text-slate-600 sm:grid-cols-3">
@@ -110,7 +112,7 @@ export default function CashIndex({ registers, filters, canViewAll }) {
                                                 {formatCurrency(
                                                     register.opening_balance,
                                                 )}
-                                            </p>
+                                            <span className="block text-sm text-blue-800">{usd(register.opening_usd)}</span></p>
                                         </div>
                                         <div>
                                             <p className="text-slate-500">
@@ -120,26 +122,26 @@ export default function CashIndex({ registers, filters, canViewAll }) {
                                                 {formatCurrency(
                                                     register.expected_balance,
                                                 )}
-                                            </p>
+                                            <span className="block text-sm text-blue-800">{usd(register.balance_usd)}</span></p>
                                         </div>
                                         <div>
                                             <p className="text-slate-500">
-                                                Solde reel
+                                                Solde réel
                                             </p>
                                             <p className="font-semibold text-slate-950">
-                                                {register.actual_balance
+                                                {register.actual_balance != null
                                                     ? formatCurrency(
                                                           register.actual_balance,
                                                       )
                                                     : '-'}
-                                            </p>
+                                            <span className="block text-sm text-blue-800">{usd(register.actual_usd)}</span></p>
                                         </div>
                                     </div>
                                     <Link
                                         href={`/cash/${register.id}`}
                                         className="app-button-secondary"
                                     >
-                                        Voir le detail
+                                        Voir le détail
                                     </Link>
                                 </div>
                             </article>

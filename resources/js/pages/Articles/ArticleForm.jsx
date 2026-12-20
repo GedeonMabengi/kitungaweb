@@ -1,510 +1,115 @@
 import { Link, useForm } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
-import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import articleRoutes from '@/routes/articles';
+import Layout from '@/Layouts/AuthenticatedLayout';
+import PurchaseFields from '@/components/PurchaseFields';
+import { unit, quantity } from '@/lib/retail';
 
-function normalizeDate(value) {
-    if (!value) {
-        return '';
-    }
-
-    return String(value).slice(0, 10);
-}
-
-export default function ArticleForm({ article = null, categories = [], mode }) {
-    const isEditing = mode === 'edit';
-    const existingImageUrl = article?.image
-        ? `/storage/${article.image}`
-        : null;
-    const [previewUrl, setPreviewUrl] = useState(existingImageUrl);
-
-    const form = useForm({
-        name: article?.name ?? '',
-        category_id: article?.category_id ?? '',
-        description: article?.description ?? '',
-        price: article?.price ?? '',
-        cost_price: article?.cost_price ?? '',
-        unit_type: article?.unit_type ?? 'UNIT',
-        units_per_pack: article?.units_per_pack ?? '',
-        unit_price: article?.unit_price ?? '',
-        initial_quantity: article?.initial_quantity ?? 0,
-        alert_threshold: article?.alert_threshold ?? 10,
-        expiration_date: normalizeDate(article?.expiration_date),
-        image: null,
-        is_active: article?.is_active ?? true,
-        allow_unit_sale: article?.allow_unit_sale ?? false,
-        barcode: article?.barcode ?? '',
+export default function ArticleForm({article:a=null,categories=[],canRevalue=false}) {
+    const f=useForm({
+        purchase_count:'',purchase_content:'',purchase_unit:'',purchase_total_cdf:'',revalue_stock_cdf:'',revalue_reason:'',revalue_stock_count:a?.current_stock??null,
+        name:a?.name??'',category_id:a?.category_id??'',barcode:a?.barcode??'',
+        unit_type:a?.unit_type??'UNIT',units_per_pack:a?.units_per_pack??'',
+        portion_unit:a?.portion_unit??'',portion_size:a?.portion_size??'',bundle_qty:a?.bundle_qty??'',
+        price:a?.price??'',cost_price:a?.cost_price??'',initial_quantity:0,alert_threshold:a?.alert_threshold??5,
+        expiration_date:a?.expiration_date?.slice(0,10)??'',description:a?.description??'',is_active:a?.is_active??true,
     });
-
-    useEffect(() => {
-        if (!form.data.image) {
-            setPreviewUrl(existingImageUrl);
-            return undefined;
-        }
-
-        const localPreview = URL.createObjectURL(form.data.image);
-        setPreviewUrl(localPreview);
-
-        return () => {
-            URL.revokeObjectURL(localPreview);
-        };
-    }, [existingImageUrl, form.data.image]);
-
-    const submit = (event) => {
-        event.preventDefault();
-
-        form.transform((data) => {
-            const normalizedData = {
-                ...data,
-                category_id: data.category_id || null,
-                cost_price: data.cost_price || null,
-                units_per_pack:
-                    data.unit_type === 'PACK'
-                        ? data.units_per_pack || null
-                        : null,
-                unit_price:
-                    data.unit_type === 'PACK' ? data.unit_price || null : null,
-                expiration_date: data.expiration_date || null,
-                barcode: data.barcode || null,
-                allow_unit_sale:
-                    data.unit_type === 'PACK'
-                        ? Boolean(data.allow_unit_sale)
-                        : false,
-            };
-
-            if (isEditing) {
-                return {
-                    ...normalizedData,
-                    _method: 'put',
-                };
-            }
-
-            return normalizedData;
-        });
-
-        if (isEditing) {
-            form.post(articleRoutes.update.url(article.id), {
-                forceFormData: true,
-            });
-
-            return;
-        }
-
-        form.post(articleRoutes.store.url(), {
-            forceFormData: true,
-        });
-    };
-
-    return (
-        <AuthenticatedLayout
-            header={
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="max-w-3xl">
-                        <span className="app-badge">Articles</span>
-                        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-                            {isEditing
-                                ? 'Modifier un article'
-                                : 'Creer un nouvel article'}
-                        </h1>
-                        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                            Renseigne les informations commerciales, les regles
-                            de vente et les parametres de stock.
-                        </p>
-                    </div>
-                    <Link
-                        href={articleRoutes.index()}
-                        className="app-button-secondary"
-                    >
-                        Retour a la liste
-                    </Link>
+    const d=f.data, pack=d.unit_type==='PACK', measured=!!d.portion_unit;
+    const basis=(pack&&!d.units_per_pack)?'pack':(measured&&!d.portion_size)?'portion':unit(d);
+    const count=a?.current_stock??d.initial_quantity;
+    const packaged=!!(d.purchase_count||d.purchase_content||d.purchase_unit);
+    function save(e){
+        e.preventDefault();
+        if(f.processing) return;
+        f.transform(data=>({...data,category_id:data.category_id||null,barcode:data.barcode||null,
+            cost_price:data.cost_price===''?null:data.cost_price,expiration_date:data.expiration_date||null,
+            units_per_pack:a?a.units_per_pack:(pack?data.units_per_pack:null),
+            portion_unit:data.portion_unit||null,portion_size:measured?data.portion_size:null,
+            bundle_qty:pack?null:data.bundle_qty||null}));
+        if(a) f.put('/articles/'+a.id);
+        else f.post('/articles');
+    }
+    function field(key,label,opts={}) {
+        return <label>{label}{opts.required?' *':''}
+            <input className="app-input" {...opts} value={d[key]} onChange={e=>f.setData(key,e.target.value)}/>
+            {f.errors[key] && <small role="alert">{f.errors[key]}</small>}
+        </label>;
+    }
+    const number={type:'number',step:1,min:0,max:2147483647,required:true};
+    const price={type:'number',step:'0.01',min:0,max:'9999999999999.99'};
+    return <Layout header={<div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="font-bold">{a?'Modifier l’article':'Nouvel article'}</h1>
+        <Link href="/articles" className="text-sm font-semibold text-blue-800">Retour au catalogue</Link></div>}>
+        <form onSubmit={save} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+            <section className="app-card kit-editor">
+                <h2>Identification</h2>
+                {field('name','Nom de l’article',{required:true,maxLength:255,placeholder:'Ex. Riz parfumé'})}
+                <div className="kit-fields">
+                    <label>Catégorie<select className="app-select" value={d.category_id} onChange={e=>f.setData('category_id',e.target.value)}>
+                        <option value="">Sans catégorie</option>
+                        {categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+                        {a?.category_id && !categories.some(c=>c.id===a.category_id) && <option value={a.category_id}>Catégorie inactive</option>}
+                    </select></label>
+                    {field('barcode','Code-barres',{maxLength:255,placeholder:'Facultatif'})}
                 </div>
-            }
-        >
-            <div className="space-y-6">
-                <form onSubmit={submit} className="app-card space-y-6">
-                    <div className="grid gap-6 md:grid-cols-2">
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                Nom
-                            </label>
-                            <input
-                                type="text"
-                                value={form.data.name}
-                                onChange={(event) =>
-                                    form.setData('name', event.target.value)
-                                }
-                                className="app-input"
-                                required
-                            />
-                            {form.errors.name ? (
-                                <p className="mt-2 text-sm text-rose-600">
-                                    {form.errors.name}
-                                </p>
-                            ) : null}
-                        </div>
-
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                Categorie
-                            </label>
-                            <select
-                                value={form.data.category_id}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'category_id',
-                                        event.target.value,
-                                    )
-                                }
-                                className="app-select"
-                            >
-                                <option value="">Sans categorie</option>
-                                {categories.map((category) => (
-                                    <option
-                                        key={category.id}
-                                        value={category.id}
-                                    >
-                                        {category.name}
-                                    </option>
-                                ))}
-                            </select>
-                            {categories.length === 0 ? (
-                                <p className="mt-2 text-sm text-amber-700">
-                                    Aucune categorie active n&apos;est
-                                    disponible pour votre organisation.
-                                </p>
-                            ) : null}
-                            {form.errors.category_id ? (
-                                <p className="mt-2 text-sm text-rose-600">
-                                    {form.errors.category_id}
-                                </p>
-                            ) : null}
-                        </div>
-
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                Prix de vente
-                            </label>
-                            <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={form.data.price}
-                                onChange={(event) =>
-                                    form.setData('price', event.target.value)
-                                }
-                                className="app-input"
-                                required
-                            />
-                            {form.errors.price ? (
-                                <p className="mt-2 text-sm text-rose-600">
-                                    {form.errors.price}
-                                </p>
-                            ) : null}
-                        </div>
-
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                Prix d'achat
-                            </label>
-                            <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={form.data.cost_price}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'cost_price',
-                                        event.target.value,
-                                    )
-                                }
-                                className="app-input"
-                            />
-                            {form.errors.cost_price ? (
-                                <p className="mt-2 text-sm text-rose-600">
-                                    {form.errors.cost_price}
-                                </p>
-                            ) : null}
-                        </div>
-
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                Type d'unite
-                            </label>
-                            <select
-                                value={form.data.unit_type}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'unit_type',
-                                        event.target.value,
-                                    )
-                                }
-                                className="app-select"
-                            >
-                                <option value="UNIT">Unite</option>
-                                <option value="PACK">Pack</option>
-                            </select>
-                            {form.errors.unit_type ? (
-                                <p className="mt-2 text-sm text-rose-600">
-                                    {form.errors.unit_type}
-                                </p>
-                            ) : null}
-                        </div>
-
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                Code-barres
-                            </label>
-                            <input
-                                type="text"
-                                value={form.data.barcode}
-                                onChange={(event) =>
-                                    form.setData('barcode', event.target.value)
-                                }
-                                className="app-input"
-                            />
-                            {form.errors.barcode ? (
-                                <p className="mt-2 text-sm text-rose-600">
-                                    {form.errors.barcode}
-                                </p>
-                            ) : null}
-                        </div>
-
-                        {form.data.unit_type === 'PACK' ? (
-                            <>
-                                <div>
-                                    <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                        Unites par pack
-                                    </label>
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        value={form.data.units_per_pack}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'units_per_pack',
-                                                event.target.value,
-                                            )
-                                        }
-                                        className="app-input"
-                                    />
-                                    {form.errors.units_per_pack ? (
-                                        <p className="mt-2 text-sm text-rose-600">
-                                            {form.errors.units_per_pack}
-                                        </p>
-                                    ) : null}
-                                </div>
-
-                                <div>
-                                    <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                        Prix a l'unite
-                                    </label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={form.data.unit_price}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'unit_price',
-                                                event.target.value,
-                                            )
-                                        }
-                                        className="app-input"
-                                    />
-                                    {form.errors.unit_price ? (
-                                        <p className="mt-2 text-sm text-rose-600">
-                                            {form.errors.unit_price}
-                                        </p>
-                                    ) : null}
-                                </div>
-                            </>
-                        ) : null}
-
-                        {!isEditing ? (
-                            <div>
-                                <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                    Stock initial
-                                </label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={form.data.initial_quantity}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'initial_quantity',
-                                            event.target.value,
-                                        )
-                                    }
-                                    className="app-input"
-                                    required
-                                />
-                                {form.errors.initial_quantity ? (
-                                    <p className="mt-2 text-sm text-rose-600">
-                                        {form.errors.initial_quantity}
-                                    </p>
-                                ) : null}
-                            </div>
-                        ) : null}
-
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                Seuil d'alerte
-                            </label>
-                            <input
-                                type="number"
-                                min="0"
-                                value={form.data.alert_threshold}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'alert_threshold',
-                                        event.target.value,
-                                    )
-                                }
-                                className="app-input"
-                                required
-                            />
-                            {form.errors.alert_threshold ? (
-                                <p className="mt-2 text-sm text-rose-600">
-                                    {form.errors.alert_threshold}
-                                </p>
-                            ) : null}
-                        </div>
-
-                        <div>
-                            <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                Date d'expiration
-                            </label>
-                            <input
-                                type="date"
-                                value={form.data.expiration_date}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'expiration_date',
-                                        event.target.value,
-                                    )
-                                }
-                                className="app-input"
-                            />
-                            {form.errors.expiration_date ? (
-                                <p className="mt-2 text-sm text-rose-600">
-                                    {form.errors.expiration_date}
-                                </p>
-                            ) : null}
-                        </div>
-
-                        <div className="md:col-span-2">
-                            <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                Description
-                            </label>
-                            <textarea
-                                value={form.data.description}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'description',
-                                        event.target.value,
-                                    )
-                                }
-                                className="app-textarea"
-                                rows="4"
-                            />
-                            {form.errors.description ? (
-                                <p className="mt-2 text-sm text-rose-600">
-                                    {form.errors.description}
-                                </p>
-                            ) : null}
-                        </div>
-
-                        <div className="grid gap-4 md:col-span-2 lg:grid-cols-[1fr_220px]">
-                            <div>
-                                <label className="mb-2 block text-sm font-semibold text-slate-700">
-                                    Image
-                                </label>
-                                <input
-                                    type="file"
-                                    accept="image/*"
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'image',
-                                            event.target.files?.[0] ?? null,
-                                        )
-                                    }
-                                    className="app-input"
-                                />
-                                <p className="mt-2 text-sm text-slate-500">
-                                    L&apos;aper�u s&apos;affiche ici avant
-                                    l&apos;enregistrement.
-                                </p>
-                                {form.errors.image ? (
-                                    <p className="mt-2 text-sm text-rose-600">
-                                        {form.errors.image}
-                                    </p>
-                                ) : null}
-                            </div>
-                            <div className="overflow-hidden rounded-3xl border border-slate-200 bg-slate-50">
-                                {previewUrl ? (
-                                    <img
-                                        src={previewUrl}
-                                        alt="Apercu du produit"
-                                        className="h-full min-h-44 w-full object-cover"
-                                    />
-                                ) : (
-                                    <div className="flex min-h-44 items-center justify-center px-4 text-center text-sm text-slate-500">
-                                        Aucun apercu disponible.
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-
-                        <label className="flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700">
-                            <input
-                                type="checkbox"
-                                checked={Boolean(form.data.is_active)}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'is_active',
-                                        event.target.checked,
-                                    )
-                                }
-                            />
-                            Article actif
-                        </label>
-
-                        <label className="flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700">
-                            <input
-                                type="checkbox"
-                                checked={Boolean(form.data.allow_unit_sale)}
-                                onChange={(event) =>
-                                    form.setData(
-                                        'allow_unit_sale',
-                                        event.target.checked,
-                                    )
-                                }
-                            />
-                            Vente a l'unite autorisee
-                        </label>
+                <h2 className="border-t pt-3">Unité de vente et de stock</h2>
+                <div className="kit-fields">
+                    <label>Mode de vente
+                        <select className="app-select" disabled={!!a} value={d.portion_unit||d.unit_type} onChange={e=>{
+                            const v=e.target.value;
+                            f.setData({...d,unit_type:v==='PACK'?'PACK':'UNIT',portion_unit:['g','ml','cm'].includes(v)?v:'',
+                                portion_size:'',bundle_qty:'',units_per_pack:'',initial_quantity:0,price:'',cost_price:'',alert_threshold:0,purchase_count:'',purchase_content:'',purchase_unit:'',purchase_total_cdf:''});
+                        }}>
+                            <option value="UNIT">Pièce ou carton ouvert</option>
+                            <option value="PACK">Pack fermé uniquement</option>
+                            <option value="g">Poids · grammes</option>
+                            <option value="ml">Volume · millilitres</option>
+                            <option value="cm">Longueur · centimètres</option>
+                        </select>
+                    </label>
+                    {pack?field('units_per_pack','Pièces par pack',{...number,min:1,max:1000000,disabled:!!a}):
+                        measured?field('portion_size','Quantité par portion ('+d.portion_unit+')',{...number,min:1,max:1000000,disabled:!!a,placeholder:'Ex. 50'}):
+                        field('bundle_qty','Pièces par carton',{type:'number',min:2,max:1000000,placeholder:'Facultatif'})}
+                </div>
+                <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-950">
+                    {pack?'Chaque pack est vendu entier.':measured?'Les prix et le stock se comptent en portions. Exemple : 20 portions de 50 g = 1 kg.':
+                        'Comptez le stock en pièces, même pour les cartons. Le prix du carton est le prix par pièce multiplié par son contenu.'}
+                    {a && ' L’unité de stock est conservée pour protéger l’historique.'}
+                </p>
+                <details open={!!f.errors.expiration_date}><summary className="cursor-pointer text-sm font-semibold text-blue-800">Péremption et description</summary>
+                    <div className="mt-3 grid gap-3">
+                        {field('expiration_date','Date de péremption',{type:'date'})}
+                        <label>Description<textarea className="app-textarea" rows={2} value={d.description} onChange={e=>f.setData('description',e.target.value)}/></label>
                     </div>
-
-                    <div className="flex gap-3">
-                        <button
-                            type="submit"
-                            className="app-button-accent"
-                            disabled={form.processing}
-                        >
-                            {form.processing
-                                ? 'Enregistrement...'
-                                : isEditing
-                                  ? 'Mettre a jour'
-                                  : 'Creer l article'}
-                        </button>
-                        <Link
-                            href={articleRoutes.index()}
-                            className="app-button-secondary"
-                        >
-                            Annuler
-                        </Link>
-                    </div>
-                </form>
-            </div>
-        </AuthenticatedLayout>
-    );
+                </details>
+            </section>
+            <section className="app-card kit-editor">
+                <h2>Prix par {basis}</h2>
+                <div className="kit-fields">
+                    {field('price','Vente (FC)',{...price,required:true})}
+                    {field('cost_price',a?'Achat indicatif (FC)':'Achat par unité (FC)',{...price,placeholder:'Facultatif'})}
+                </div>
+                {d.cost_price!=='' && d.price!=='' && Number(d.cost_price)>Number(d.price) && <p className="text-amber-900">Prix de vente inférieur au prix d’achat.</p>}
+                <h2 className="border-t pt-3">Stock</h2>
+                <div className="kit-fields">
+                    {a?<div>Stock actuel<strong className="mt-2 block">{count}</strong></div>:field('initial_quantity',measured?'Portions initiales':pack?'Packs initiaux':'Pièces initiales',{...number,disabled:packaged})}
+                    {field('alert_threshold',measured?'Seuil en portions':pack?'Seuil en packs':'Seuil en pièces',number)}
+                </div>
+                {!a && <PurchaseFields form={f} article={d} allowUnitCost/>}
+                {a && <div className="text-sm">Valeur au coût d’achat : <b>{a.stock_cost_cdf==null?'Non connue':Number(a.stock_cost_cdf).toLocaleString('fr-FR',{maximumFractionDigits:2})+' FC'}</b><p>Le prix d’achat indicatif ne modifie pas cette valeur.</p></div>}
+                {a && canRevalue && <details open={!!f.errors.revalue_stock_cdf||!!f.errors.revalue_reason}><summary className="cursor-pointer text-sm font-semibold text-blue-800">Corriger la valorisation du stock actuel</summary>
+                    <div className="mt-2 grid gap-2">{field('revalue_stock_cdf','Valeur d’achat totale (FC)',price)}
+                    {field('revalue_reason','Justification',{maxLength:255,required:d.revalue_stock_cdf!==''})}
+                    <p className="text-sm">À utiliser seulement si la valeur réelle du stock restant est connue. Les anciennes ventes restent inchangées.</p></div>
+                </details>}
+                <div className="rounded-lg bg-slate-100 p-3 text-sm">
+                    <b>{measured&&!d.portion_size?'Précisez la portion':quantity(d,count||0)}</b>
+                    {Number(d.bundle_qty)>1 && !pack && !measured && <p>{Math.floor(count/d.bundle_qty)} carton(s) et {count%d.bundle_qty} pièce(s) en vrac</p>}
+                </div>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={d.is_active} onChange={e=>f.setData('is_active',e.target.checked)}/>Article actif</label>
+                <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+                    <Link className="app-button-secondary" href="/articles">Annuler</Link>
+                    <button className="app-button-primary" disabled={f.processing}>{a?'Enregistrer':'Créer l’article'}</button>
+                </div>
+            </section>
+        </form>
+    </Layout>;
 }

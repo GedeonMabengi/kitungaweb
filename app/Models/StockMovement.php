@@ -22,14 +22,17 @@ class StockMovement extends Model
         'stock_after',
         'reason',
         'reference',
-        'notes',
+        'notes','cost_cdf','purchase_packages',
     ];
 
     protected $casts = [
         'quantity' => 'integer',
+        'cost_cdf'=>'decimal:8', 'purchase_packages'=>'array',
         'stock_before' => 'integer',
         'stock_after' => 'integer',
     ];
+
+    protected $hidden = ['cost_cdf'];
 
     const TYPE_IN = 'IN';
     const TYPE_OUT = 'OUT';

@@ -13,6 +13,7 @@ class SaleItem extends Model
 
     protected $fillable = [
         'organization_id',
+        'sold_name','cost_cdf',
         'sale_id',
         'article_id',
         'quantity',
@@ -24,10 +25,13 @@ class SaleItem extends Model
 
     protected $casts = [
         'quantity' => 'integer',
+        'cost_cdf' => 'decimal:8',
         'unit_price' => 'decimal:2',
         'discount' => 'decimal:2',
         'subtotal' => 'decimal:2',
     ];
+
+    protected $hidden = ['cost_cdf'];
 
     // Relations
     public function sale()

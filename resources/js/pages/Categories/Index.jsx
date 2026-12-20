@@ -39,7 +39,7 @@ export default function CategoriesIndex({ categories, filters }) {
             header={
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                     <div className="max-w-3xl">
-                        <span className="app-badge">Categories</span>
+                        <span className="app-badge">Catégories</span>
                         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
                             Pilotage du catalogue par famille
                         </h1>
@@ -61,7 +61,7 @@ export default function CategoriesIndex({ categories, filters }) {
                 </div>
             }
         >
-            <Head title="Categories" />
+            <Head title="Catégories" />
 
             <div className="space-y-6">
                 <section className="app-card">

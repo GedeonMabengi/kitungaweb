@@ -35,14 +35,14 @@ export default function Login({
 
     return (
         <AuthLayout
-            title="Connexion a votre espace"
-            description="Retrouve votre cockpit commercial avec une connexion simple, rapide et securisee."
+            title="Connexion à votre espace"
+            description="Utilisez les identifiants de votre entreprise."
         >
             <Head title="Connexion" />
 
             <form onSubmit={submit} className="flex flex-col gap-6">
                 {status ? (
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
                         {status}
                     </div>
                 ) : null}
@@ -51,7 +51,7 @@ export default function Login({
                     <div className="grid gap-2">
                         <Label
                             htmlFor="email"
-                            className="text-sm font-semibold text-[#3f392f]"
+                            className="text-sm font-semibold text-[#17243C]"
                         >
                             Adresse email
                         </Label>
@@ -68,7 +68,7 @@ export default function Login({
                             tabIndex={1}
                             autoComplete="email"
                             placeholder="nom@entreprise.com"
-                            className="h-12 rounded-2xl border-[#e8e0d3] bg-[#fcfaf7] px-4 shadow-none"
+                            className="h-12 rounded-lg border-[#7D8CA5] bg-[#F5F7FA] px-4 shadow-none"
                         />
                         <InputError message={errors.email} />
                     </div>
@@ -77,7 +77,7 @@ export default function Login({
                         <div className="flex items-center">
                             <Label
                                 htmlFor="password"
-                                className="text-sm font-semibold text-[#3f392f]"
+                                className="text-sm font-semibold text-[#17243C]"
                             >
                                 Mot de passe
                             </Label>
@@ -103,12 +103,12 @@ export default function Login({
                             tabIndex={2}
                             autoComplete="current-password"
                             placeholder="Votre mot de passe"
-                            className="h-12 rounded-2xl border-[#e8e0d3] bg-[#fcfaf7] px-4 shadow-none"
+                            className="h-12 rounded-lg border-[#7D8CA5] bg-[#F5F7FA] px-4 shadow-none"
                         />
                         <InputError message={errors.password} />
                     </div>
 
-                    <div className="flex items-center space-x-3 rounded-2xl border border-[#eee5d8] bg-[#fcfaf7] px-4 py-3">
+                    <div className="flex items-center space-x-3 rounded-lg border border-[#DDE4EE] bg-[#F5F7FA] px-4 py-3">
                         <Checkbox
                             id="remember"
                             name="remember"
@@ -120,7 +120,7 @@ export default function Login({
                         />
                         <Label
                             htmlFor="remember"
-                            className="text-sm font-medium text-[#5d574e]"
+                            className="text-sm font-medium text-[#53627B]"
                         >
                             Garder ma session active
                         </Label>
@@ -128,7 +128,7 @@ export default function Login({
 
                     <Button
                         type="submit"
-                        className="mt-2 h-12 w-full rounded-2xl bg-[#1b1b18] text-white hover:bg-[#2a2924]"
+                        className="mt-2 h-12 w-full rounded-lg bg-[#244BB4] text-white hover:bg-[#193A96]"
                         tabIndex={4}
                         disabled={processing}
                         data-test="login-button"

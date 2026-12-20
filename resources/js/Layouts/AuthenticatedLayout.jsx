@@ -27,6 +27,7 @@ const icons = {
 export default function AuthenticatedLayout({ children, header }) {
     const page = usePage();
     const { auth, navigation = [] } = page.props;
+    const isSeller = page.props.duo && auth.user.roles.some(r => r.name === 'vendeur');
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const currentPath = new URL(page.url ?? '/', 'http://localhost').pathname;
 
@@ -41,13 +42,15 @@ export default function AuthenticatedLayout({ children, header }) {
             ? new URL(normalizedHref).pathname
             : normalizedHref;
 
+        if (itemPath === '/sales' && currentPath === '/sales/pos') return false;
+        if (itemPath === '/cash' && currentPath === '/cash/dashboard') return false;
         return (
             currentPath === itemPath || currentPath.startsWith(`${itemPath}/`)
         );
     };
 
     return (
-        <div className="min-h-screen bg-gray-100">
+        <div className={'kit-frame min-h-screen bg-gray-100' + (page.props.duo ? ' kit-business-06' : '')}>
             <div
                 className={`fixed inset-0 z-50 lg:hidden ${sidebarOpen ? '' : 'hidden'}`}
             >
@@ -58,10 +61,10 @@ export default function AuthenticatedLayout({ children, header }) {
                 <div className="fixed inset-y-0 left-0 flex h-full w-64 flex-col overflow-hidden bg-indigo-700">
                     <div className="flex h-16 items-center justify-between px-4">
                         <span className="text-xl font-bold text-white">
-                            KITUNGA
+                            {isSeller ? 'KITUNGA · Vente' : 'KITUNGA'}
                         </span>
                         <button
-                            onClick={() => setSidebarOpen(false)}
+                            aria-label="Fermer le menu" onClick={() => setSidebarOpen(false)}
                             className="text-white"
                         >
                             <XMarkIcon className="h-6 w-6" />
@@ -77,7 +80,7 @@ export default function AuthenticatedLayout({ children, header }) {
                                     href={item.href}
                                     className="group flex items-center rounded-md px-2 py-2 text-sm font-medium text-white hover:bg-indigo-600"
                                 >
-                                    <Icon className="mr-3 h-6 w-6" />
+                                    <Icon className="mr-3 h-5 w-5" />
                                     {item.name}
                                 </Link>
                             );
@@ -104,14 +107,14 @@ export default function AuthenticatedLayout({ children, header }) {
                 </div>
             </div>
 
-            <div className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col">
+            <div className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-56 lg:flex-col">
                 <div className="flex min-h-0 flex-grow flex-col overflow-hidden bg-indigo-700 pt-5">
                     <div className="flex flex-shrink-0 items-center px-4">
                         <span className="text-2xl font-bold text-white">
-                            KITUNGA
+                            {isSeller ? 'KITUNGA · Vente' : 'KITUNGA'}
                         </span>
                     </div>
-                    <nav className="mt-8 min-h-0 flex-1 space-y-1 overflow-y-auto px-2">
+                    <nav className="mt-5 min-h-0 flex-1 space-y-1 overflow-y-auto px-2">
                         {navigation.map((item) => {
                             const Icon = icons[item.icon] ?? HomeIcon;
 
@@ -125,7 +128,7 @@ export default function AuthenticatedLayout({ children, header }) {
                                             : ''
                                     }`}
                                 >
-                                    <Icon className="mr-3 h-6 w-6" />
+                                    <Icon className="mr-3 h-5 w-5" />
                                     {item.name}
                                 </Link>
                             );
@@ -144,7 +147,7 @@ export default function AuthenticatedLayout({ children, header }) {
                                     className="flex items-center text-xs font-medium text-indigo-200 hover:text-white"
                                 >
                                     <ArrowRightOnRectangleIcon className="mr-1 h-4 w-4" />
-                                    Deconnexion
+                                    Déconnexion
                                 </Link>
                             </div>
                         </div>
@@ -152,19 +155,19 @@ export default function AuthenticatedLayout({ children, header }) {
                 </div>
             </div>
 
-            <div className="flex flex-1 flex-col lg:pl-64">
+            <div className="kit-content flex flex-1 flex-col lg:pl-56">
                 <div className="sticky top-0 z-10 flex h-16 flex-shrink-0 bg-white shadow lg:hidden">
                     <button
                         type="button"
                         className="px-4 text-gray-500 focus:outline-none lg:hidden"
-                        onClick={() => setSidebarOpen(true)}
+                        aria-label="Ouvrir le menu" onClick={() => setSidebarOpen(true)}
                     >
                         <Bars3Icon className="h-6 w-6" />
                     </button>
                     <div className="flex flex-1 justify-between px-4">
                         <div className="flex flex-1 items-center">
                             <span className="text-xl font-bold text-indigo-600">
-                                KITUNGA
+                                {isSeller ? 'KITUNGA · Vente' : 'KITUNGA'}
                             </span>
                         </div>
                     </div>
@@ -180,6 +183,11 @@ export default function AuthenticatedLayout({ children, header }) {
                     )}
                     <div className="py-6">
                         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+                            {page.props.duo && (page.props.flash?.error || Object.values(page.props.errors ?? {})[0]) && (
+                                <div role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-red-900">
+                                    {page.props.flash?.error || Object.values(page.props.errors ?? {})[0]}
+                                </div>
+                            )}
                             {children}
                         </div>
                     </div>

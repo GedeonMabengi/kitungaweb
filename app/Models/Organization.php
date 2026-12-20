@@ -26,6 +26,7 @@ class Organization extends Model
 
     protected $casts = [
         'trial_ends_at' => 'datetime',
+        'invoice_identity' => 'array',
     ];
 
     protected static function booted(): void
